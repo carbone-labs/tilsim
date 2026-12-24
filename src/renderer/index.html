@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="tr">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; base-uri 'none'; form-action 'none'" />
+    <title>Hava Piyanosu</title>
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <header id="bar">
+      <h1 data-t="appName"></h1>
+      <div id="status" role="status"></div>
+      <button id="toggle-setup" type="button" aria-controls="setup"><span data-t="setup"></span><kbd>S</kbd></button>
+    </header>
+    <main>
+      <section id="level-rail" aria-hidden="true"><div class="ticks"></div><div class="pointer"></div></section>
+      <section id="stage">
+        <canvas id="view"></canvas>
+        <div id="pitch-line"></div>
+        <div id="level-line"></div>
+        <div id="readout"><span id="note"></span><span id="octave"></span><span id="detail"></span></div>
+        <p id="hint"></p>
+        <div id="blocked" hidden>
+          <h2></h2>
+          <p></p>
+          <div class="actions"><button id="retry" type="button" data-t="retry"></button><button id="open-settings" type="button" data-t="openWindowsSettings"></button></div>
+        </div>
+      </section>
+      <aside id="setup">
+        <h2 data-t="devices"></h2>
+        <label><span data-t="camera"></span><select id="camera"></select></label>
+        <label><span data-t="output"></span><select id="output"></select></label>
+        <h2 data-t="field"></h2>
+        <label><span data-t="lowNote"></span><select id="low"></select></label>
+        <label><span data-t="octaves"></span><select id="octaves"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+        <label class="check"><input id="swap" type="checkbox" /><span data-t="swap"></span></label>
+        <h2 data-t="out"></h2>
+        <div id="master">
+          <input id="fader" type="range" min="0" max="1" step="0.01" />
+          <div id="meter"><i></i><b></b></div>
+          <canvas id="scope" width="380" height="200"></canvas>
+        </div>
+        <h2 data-t="display"></h2>
+        <label><span data-t="language"></span><select id="lang"><option value="tr">Türkçe</option><option value="en">English</option></select></label>
+        <label><span data-t="noteNames"></span><select id="naming"><option value="solfege">Do Re Mi</option><option value="letters">C D E</option></select></label>
+      </aside>
+    </main>
+    <footer id="ruler" aria-hidden="true"><div class="track"><div class="scale"></div><div class="needle"></div></div></footer>
+  </body>
+</html>

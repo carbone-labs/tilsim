@@ -1,0 +1,29 @@
+{
+  "name": "hava-piyanosu",
+  "productName": "Hava Piyanosu",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dokunmadan çalınan, el takipli enstrüman",
+  "type": "module",
+  "main": "dist/main/main.cjs",
+  "scripts": {
+    "assets": "node scripts/copy-assets.mjs",
+    "build": "npm run assets && vite build && vite build -c vite.main.config.ts",
+    "start": "npm run build && electron .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@fontsource/ibm-plex-sans-condensed": "^5.3.1",
+    "@mediapipe/tasks-vision": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.1",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
