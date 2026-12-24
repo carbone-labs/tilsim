@@ -40,15 +40,25 @@ Object.assign(window, {
     video.srcObject = room.captureStream(30);
     await video.play();
     stage = new Stage(document.querySelector('#v')!, video);
-    stage.settings = { left: true, right: true, size: 0.5, power: 0.6, sparks: 0.55, light: 0.55, quality: 'medium' };
+    stage.settings = { left: 'mandala', right: 'mandala', size: 0.5, power: 0.6, sparks: 0.55, light: 0.55, quality: 'medium' };
     stage.attach();
-    const view = stage as unknown as { composite: { uniforms: { map: { value: unknown } } } };
+    const view = stage as unknown as Record<'composite' | 'veil', { uniforms: { map: { value: unknown } } }>;
     texture = new CanvasTexture(room);
-    view.composite.uniforms.map.value = texture;
+    view.composite.uniforms.map.value = view.veil.uniforms.map.value = texture;
     for (let i = 0; i < 60; i++) stage.render((now += 1 / 60), true, { pitch: 0.5, level: 0.6, energy: 0.3, note: 60 }, 0);
     return ASPECT;
   },
   set(o: Partial<Stage['settings']>) { Object.assign(stage.settings, o); stage.build(); },
+  /** Eller iki konum arasında kayar: hareketle beliren büyüler için. */
+  async sweep(seconds: number, from: Hand[], to: Hand[], level = 0.6) {
+    const n = Math.round(seconds * 60);
+    for (let i = 0; i < n; i++) {
+      const k = i / n; const states = from.map((h, j) => make({ ...h, x: h.x! + (to[j]!.x! - h.x!) * k, y: h.y! + (to[j]!.y! - h.y!) * k }));
+      if (i % 3 === 0) { stage.setHands(states, now); }
+      if (i === n - 1) { draw(states); texture.needsUpdate = true; }
+      stage.render((now += 1 / 60), true, { pitch: 0.5, level, energy: level * 0.6, note: 60 }, 0);
+    }
+  },
   async step(seconds: number, hands: Hand[], o: { note?: number; level?: number; burst?: boolean; chord?: number } = {}) {
     const states = hands.map(make);
     draw(states);

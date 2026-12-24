@@ -63,6 +63,16 @@ const main = async () => {
     check('kayıt WAV olarak yazılıyor', size > 200000, `${size} bayt`);
     for (const k of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', '2']) { await p.keyboard.press(k); await wait(60); }
     check('sesler tuşla seçiliyor', await p.evaluate(() => document.querySelector('[data-id=strings]').getAttribute('aria-checked')) === 'true');
+    // Büyü eşlemesi: sese bağlı satır sesi izler, pim ve Q tuşu elleri ayrı ayrı değiştirir.
+    const bound = () => p.evaluate(() => document.querySelector('#spells .row span').textContent);
+    const picks = () => p.evaluate(() => ['spellLeft', 'spellRight'].map((n) => document.querySelector(`input[name=${n}]:checked`).value).join());
+    const first = await bound(); await p.keyboard.press('7'); const second = await bound();
+    check('sese bağlı büyü sesle değişiyor', first.includes('Kırbacı') && second.includes('Ayna'), `${first} -> ${second}`);
+    await p.click('input[name=spellRight][value=portal]'); await p.keyboard.press('q');
+    check('her ele ayrı büyü seçiliyor', (await picks()) === 'mandala,portal', await picks());
+    for (const s of ['mirror', 'whip', 'rings', 'astral', 'smoke']) { await p.click(`input[name=spellLeft][value=${s}]`); await wait(450); }
+    check('büyüler hatasız çiziliyor', !a.logs.some((l) => /Shader Error|GL_INVALID|sahne:|pageerror/.test(l)));
+    await wait(600); await a.shot('06-iki-buyu.png');
     const knob = await p.locator('[data-knobs*=cutoff] .knob').first().boundingBox();
     await p.mouse.move(knob.x + 20, knob.y + 20); await p.mouse.down(); await p.mouse.move(knob.x + 20, knob.y + 80, { steps: 4 }); await p.mouse.up();
     const cutoff = Number(await p.locator('[data-knobs*=cutoff] .knob').first().getAttribute('aria-valuenow'));

@@ -7,6 +7,7 @@ import '@fontsource/grenze/latin-400.css';
 import '@fontsource/grenze/latin-ext-400.css';
 import './ui/style.css';
 import { PATCHES } from '../shared/instruments';
+import { BOUND, nextChoice, resolveSpell, SPELL_CHOICES, type SpellChoice } from '../shared/spells';
 import { inScale, SCALES } from '../shared/scales';
 import type { HandState, MeterFrame, ScaleId, TrackerEvent, TrackFrame } from '../shared/types';
 import { describe, FIELD, midiToHz, midiToX } from '../shared/pitch';
@@ -226,7 +227,7 @@ function frame(now: number) {
   el.pointer.style.top = `${shownY * 100}%`;
   text(el.gLeft, live ? gestureName(left, true, false) : '');
   text(el.gRight, live ? gestureName(right, false, c?.hold != null) : '');
-  text(el.hint, problem ? '' : !trackerReady ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
+  text(el.hint, problem ? '' : !trackerReady || stage.warming ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
   text(el.status, latest && live ? `${latest.fps.toFixed(0)} ${t('frames')}   ${latest.inferMs.toFixed(0)} ${t('perFrame')}` : '');
   if (audio?.recording) {
     const seconds = (now - audio.startedAt) / 1000;
@@ -252,7 +253,7 @@ function judgeSpeed(inferMs: number, now: number) {
 }
 function applySpell() {
   const before = stage.settings.quality;
-  stage.settings = { left: settings.spellLeft, right: settings.spellRight, power: settings.spellPower, size: settings.spellSize, sparks: settings.sparks, light: settings.light, quality: settings.quality === 'auto' ? autoQuality : settings.quality };
+  stage.settings = { left: resolveSpell(settings.spellLeft, settings.instrument), right: resolveSpell(settings.spellRight, settings.instrument), power: settings.spellPower, size: settings.spellSize, sparks: settings.sparks, light: settings.light, quality: settings.quality === 'auto' ? autoQuality : settings.quality };
   if (before !== stage.settings.quality) stage.build();
 }
 const percent = (v: number) => `%${Math.round(v * 100)}`;
@@ -285,7 +286,42 @@ function applyScale() {
 function pickSound(id: typeof settings.instrument) {
   settings.instrument = id;
   audio?.setParams(settings);
+  applySpell();
+  paintSpells();
   for (const b of document.querySelectorAll<HTMLElement>('#sounds button')) b.setAttribute('aria-checked', String(b.dataset.id === id));
+  persist();
+}
+/** Büyü eşleme tablosu: satırlar büyüler, sütunlar eller. */
+function buildSpells() {
+  $('#spells').replaceChildren(...SPELL_CHOICES.map((choice) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const name = document.createElement('span');
+    row.append(name);
+    for (const key of ['spellLeft', 'spellRight'] as const) {
+      const pin = document.createElement('input');
+      Object.assign(pin, { type: 'radio', name: key, value: choice });
+      pin.setAttribute('aria-label', `${t(key === 'spellLeft' ? 'leftHand' : 'rightHand')}: ${t(choice)}`);
+      pin.addEventListener('change', () => pickSpell(key, choice));
+      row.append(pin);
+    }
+    return row;
+  }));
+  paintSpells();
+}
+function paintSpells() {
+  const picks = [settings.spellLeft, settings.spellRight];
+  document.querySelectorAll<HTMLElement>('#spells .row').forEach((row, i) => {
+    const choice = SPELL_CHOICES[i]!;
+    text(row.querySelector('span')!, choice === 'bound' ? `${t('bound')}: ${t(BOUND[settings.instrument])}` : t(choice));
+    row.classList.toggle('on', picks.includes(choice));
+    row.querySelectorAll('input').forEach((pin, k) => { pin.checked = picks[k] === choice; });
+  });
+}
+function pickSpell(key: 'spellLeft' | 'spellRight', choice: SpellChoice) {
+  settings[key] = choice;
+  applySpell();
+  paintSpells();
   persist();
 }
 function burst() { stage.burst(); audio?.burst(); }
@@ -320,6 +356,7 @@ function applyLanguage() {
   fill($('#quality'), (['auto', 'low', 'medium', 'high'] as const).map((k) => ({ value: k, label: t(k) })), settings.quality);
   for (const [key, knob] of knobs) knob.label = t(key as Key);
   soundList($('#sounds'), t, settings.instrument, pickSound);
+  buildSpells();
   applyScale();
   paintTransport();
   togglePanels(settings.panels);
@@ -351,8 +388,6 @@ bind<HTMLInputElement>('#swap', (e) => { settings.swap = e.checked; sendConfig()
 bind<HTMLInputElement>('#fader', (e) => { settings.master = Number(e.value); audio?.setParams(settings); });
 bind<HTMLSelectElement>('#scale', (e) => { settings.scale = e.value as ScaleId; applyScale(); });
 bind<HTMLSelectElement>('#quality', (e) => { settings.quality = e.value as QualityChoice; applySpell(); });
-bind<HTMLInputElement>('#spell-left', (e) => { settings.spellLeft = e.checked; applySpell(); });
-bind<HTMLInputElement>('#spell-right', (e) => { settings.spellRight = e.checked; applySpell(); });
 bind<HTMLSelectElement>('#lang', (e) => { settings.lang = e.value as Lang; applyLanguage(); });
 bind<HTMLSelectElement>('#naming', (e) => { settings.naming = e.value as typeof settings.naming; applyLanguage(); });
 $('#toggle-setup').addEventListener('click', () => toggleSetup());
@@ -369,6 +404,8 @@ addEventListener('keydown', (e) => {
   if (k === 's') toggleSetup();
   else if (k === 'h') togglePanels();
   else if (k === 'r') toggleRecord();
+  else if (k === 'q') pickSpell('spellLeft', nextChoice(settings.spellLeft));
+  else if (k === 'w') pickSpell('spellRight', nextChoice(settings.spellRight));
   else if (k === 'escape') toggleSetup(false);
   else if (k === ' ') { e.preventDefault(); burst(); }
   else if (/^[0-9]$/.test(k)) pickSound(PATCHES[(Number(k) + 9) % 10]!.id);
@@ -388,8 +425,6 @@ async function boot() {
   $<HTMLSelectElement>('#octaves').value = String(settings.octaves);
   $<HTMLInputElement>('#swap').checked = settings.swap;
   $<HTMLInputElement>('#fader').value = String(settings.master);
-  $<HTMLInputElement>('#spell-left').checked = settings.spellLeft;
-  $<HTMLInputElement>('#spell-right').checked = settings.spellRight;
   applyLanguage();
   applySpell();
   requestAnimationFrame(frame);

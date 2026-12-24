@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { CSP, isLocalRequest } from '../src/shared/security';
+import { PATCHES } from '../src/shared/instruments';
+import { nextChoice, resolveSpell, SPELL_CHOICES, SPELLS } from '../src/shared/spells';
 import { parseSettings } from '../src/renderer/settings';
 import { classify } from '../src/renderer/tracking/camera';
 import { dictionaries } from '../src/renderer/ui/i18n';
@@ -25,4 +27,20 @@ it('kamera hataları doğru ekrana gider', () => {
 });
 it('hiçbir çeviri boş değil', () => {
   for (const d of Object.values(dictionaries)) for (const v of Object.values(d)) expect(v.trim()).not.toBe('');
+});
+describe('büyü seçimi', () => {
+  it('sese bağlı büyü enstrümanla değişir, elle seçilen değişmez', () => {
+    expect([resolveSpell('bound', 'bell'), resolveSpell('bound', 'bass'), resolveSpell('whip', 'bass'), resolveSpell('off', 'bell')]).toEqual(['mirror', 'smoke', 'whip', null]);
+  });
+  it('yedi büyünün hepsi bir sese bağlıdır', () => {
+    expect(new Set(PATCHES.map((p) => resolveSpell('bound', p.id)))).toEqual(new Set(SPELLS));
+  });
+  it('tuşla gezinme bütün seçenekleri dolaşıp başa döner', () => {
+    let c = SPELL_CHOICES[0]!; const seen = SPELL_CHOICES.map(() => (c = nextChoice(c)));
+    expect(new Set(seen).size).toBe(SPELL_CHOICES.length);
+    expect(c).toBe(SPELL_CHOICES[0]);
+  });
+  it('eski sürümün açık/kapalı ayarı varsayılana döner', () => {
+    expect(parseSettings('{"spellLeft":true,"spellRight":"rings"}')).toMatchObject({ spellLeft: 'bound', spellRight: 'rings' });
+  });
 });
