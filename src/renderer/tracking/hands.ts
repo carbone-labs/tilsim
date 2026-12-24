@@ -1,6 +1,4 @@
-import type { ControlFrame, PlayRange, Point, Side, TrackedHand } from '../../shared/types';
-import { OneEuro } from '../../shared/one-euro';
-import { xToMidi, yToLevel } from '../../shared/pitch';
+import type { Point, Side, TrackedHand } from '../../shared/types';
 
 export interface RawHand { landmarks: Point[]; label: 'Left' | 'Right'; score: number }
 
@@ -53,23 +51,5 @@ export class HandAssigner {
     }
     for (const h of hands) this.last[h.side] = { palm: h.palm, t: seconds };
     return hands.map(({ side, landmarks, palm }) => ({ side, landmarks, palm }));
-  }
-}
-
-/** Klasik mod: sağ el perde, sol el ses yüksekliği. Sol el çekilirse son seviye kalır. */
-export class ClassicMapper {
-  private pitch = new OneEuro(0.9, 8);
-  private volume = new OneEuro(1.6, 5);
-  private level = 0.6;
-  private midi = 60;
-
-  next(hands: TrackedHand[], range: PlayRange, seconds: number): ControlFrame {
-    const right = hands.find((h) => h.side === 'right');
-    const left = hands.find((h) => h.side === 'left');
-    if (left) this.level = yToLevel(this.volume.next(left.palm.y, seconds));
-    else this.volume.reset();
-    if (right) this.midi = xToMidi(this.pitch.next(right.palm.x, seconds), range);
-    else this.pitch.reset();
-    return { type: 'control', on: !!right, midi: this.midi, level: this.level };
   }
 }

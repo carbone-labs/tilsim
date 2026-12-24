@@ -1,7 +1,7 @@
 // Gerçek kamera açmadan uçtan uca deneme için çizilmiş iki elli sahte kamera videosu (Y4M) üretir.
 // Kullanım: node scripts/fake-hands.mjs <çıktı.y4m>
 import { createWriteStream } from 'node:fs';
-const W = 640, H = 360, FRAMES = 90, S = 170;
+const W = 640, H = 360, FRAMES = 150, S = 170;
 // Kullanıcının sağ eli, avuç kameraya dönük, ham (aynasız) görüntüde: başparmak sağa bakar.
 const bones = [
   [[-.17, .28], [-.19, -.03], .1, .095], [[-.07, .3], [-.065, -.06], .11, .1], [[.04, .3], [.06, -.05], .11, .1], [[.1, .3], [.17, -.01], .1, .095], [[0, .3], [0, .75], .13, .135],
@@ -11,12 +11,23 @@ const bones = [
   [[.17, -.03], [.21, -.3], .06, .052], [[.21, -.3], [.23, -.46], .052, .042],
   [[.13, .25], [.31, .1], .085, .066], [[.31, .1], [.42, -.06], .062, .048],
 ];
-function sprite(flip) {
+// Parmaklar kapanırken uçlar avucun üstüne kıvrılır, başparmak üstlerine gelir.
+function curled(k) {
+  const mix = (a, b) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
+  return bones.map(([a, b, r0, r1], i) => {
+    if (i < 5) return [a, b, r0, r1];
+    if (i >= 13) return [mix(a, i === 13 ? [.13, .22] : [.2, .1]), mix(b, i === 13 ? [.2, .1] : [-.02, .07]), r0, r1];
+    const x = [-.19, -.065, .06, .16][(i - 5) >> 1], top = (i - 5) % 2 === 0;
+    return [mix(a, top ? [x, -.04] : [x, -.1]), mix(b, top ? [x, -.1] : [x, .06]), r0 + .012 * k, r1 + .014 * k];
+  });
+}
+function sprite(flip, curl) {
+  const shape = curled(curl);
   const w = 190, h = 240, px = new Float32Array(w * h * 4), z = new Float32Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const u = ((x - w / 2) / S) * flip, v = (y - 110) / S;
     let k = 0;
-    for (const [a, b, r0, r1] of bones) {
+    for (const [a, b, r0, r1] of shape) {
       const dx = b[0] - a[0], dy = b[1] - a[1];
       const t = Math.min(1, Math.max(0, ((u - a[0]) * dx + (v - a[1]) * dy) / (dx * dx + dy * dy)));
       const d = Math.hypot(u - a[0] - t * dx, v - a[1] - t * dy), r = r0 + (r1 - r0) * t;
@@ -33,7 +44,9 @@ function sprite(flip) {
   }
   return { w, h, px };
 }
-const right = sprite(1), left = sprite(-1);
+const CURLS = [0, .5, 1], right = CURLS.map((c) => sprite(1, c)), left = CURLS.map((c) => sprite(-1, c));
+// 0-79 açık, 80-109 sağ yumruk, 110-129 iki yumruk, sonra ikisi birden açılır.
+const step = (f, on, off) => f < on || f >= off ? 0 : f === on || f === off - 1 ? 1 : 2;
 const out = createWriteStream(process.argv[2]);
 out.write(`YUV4MPEG2 W${W} H${H} F30:1 Ip A1:1 C420jpeg\n`);
 const rgb = new Float32Array(W * H * 3);
@@ -50,8 +63,8 @@ for (let f = 0; f < FRAMES; f++) {
     const g = 74 + 40 * (1 - y / H) + 18 * Math.sin(x / 90) + (Math.abs(x - 320) < 62 && y > 90 ? -34 : 0);
     rgb.set([g, g * 1.02, g * .98], (y * W + x) * 3);
   }
-  put(right, .27 + .09 * Math.sin(a), .5);
-  put(left, .75, .5 + .1 * Math.sin(a));
+  put(right[step(f, 80, 130)], .27 + .09 * Math.sin(a), .5);
+  put(left[step(f, 110, 130)], .75, .5 + .1 * Math.sin(a));
   const yuv = Buffer.alloc((W * H * 3) / 2);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 3, [r, g, b] = [rgb[i], rgb[i + 1], rgb[i + 2]];

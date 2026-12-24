@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OneEuro } from '../src/shared/one-euro';
-import { ClassicMapper, HandAssigner } from '../src/renderer/tracking/hands';
+import { HandAssigner } from '../src/renderer/tracking/hands';
 import { hand } from './helpers';
-const range = { lowMidi: 48, octaves: 3 };
 
 describe('el ataması', () => {
   it('görüntüyü aynalar', () => {
@@ -29,30 +28,6 @@ describe('el ataması', () => {
     const a = new HandAssigner();
     a.assign([hand(0.7, 0.5, 'Right')], 0);
     expect(a.assign([hand(0.7, 0.5, 'Left')], 2)[0]!.side).toBe('left');
-  });
-});
-
-describe('klasik mod', () => {
-  const both = (x: number, y: number) => new HandAssigner().assign([hand(x, 0.5, 'Right'), hand(0.2, y, 'Left')], 0);
-  it('sağ el perdeyi, sol el seviyeyi verir', () => {
-    const m = new ClassicMapper();
-    const c = m.next(both(0.92, 0.16), range, 0);
-    expect(c.on).toBe(true);
-    expect(c.midi).toBeCloseTo(84);
-    expect(c.level).toBeCloseTo(1);
-  });
-  it('sağ el gidince nota kapanır, sol el gidince seviye kalır', () => {
-    const m = new ClassicMapper();
-    const before = m.next(both(0.7, 0.3), range, 0);
-    const rightOnly = m.next(both(0.7, 0.3).filter((h) => h.side === 'right'), range, 0.033);
-    expect(rightOnly.level).toBe(before.level);
-    expect(m.next([], range, 0.066).on).toBe(false);
-  });
-  it('el başka yerden dönünce perde oradan başlar, kaymaz', () => {
-    const m = new ClassicMapper();
-    m.next(both(0.6, 0.3), range, 0);
-    m.next([], range, 0.033);
-    expect(m.next(both(0.92, 0.3), range, 0.066).midi).toBeCloseTo(84);
   });
 });
 

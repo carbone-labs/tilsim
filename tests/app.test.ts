@@ -15,9 +15,9 @@ describe('gizlilik', () => {
   });
 });
 it('bozuk ayar dosyası varsayılana döner', () => {
-  expect(parseSettings('{bozuk').octaves).toBe(3);
-  expect(parseSettings('null').octaves).toBe(3);
-  expect(parseSettings('{"octaves":99,"master":"x","lang":"en"}')).toMatchObject({ octaves: 4, master: 0.7, lang: 'en' });
+  expect(parseSettings('{bozuk').octaves).toBe(2);
+  expect(parseSettings('null').octaves).toBe(2);
+  expect(parseSettings('{"octaves":99,"master":"x","lang":"en","instrument":"yok","delayFeedback":3}')).toMatchObject({ octaves: 4, master: 0.7, lang: 'en', instrument: 'theremin', delayFeedback: 0.85 });
 });
 it('kamera hataları doğru ekrana gider', () => {
   const e = (name: string) => Object.assign(new Error(), { name });

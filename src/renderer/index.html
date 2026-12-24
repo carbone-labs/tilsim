@@ -9,24 +9,44 @@
   <body>
     <header id="bar">
       <h1 data-t="appName"></h1>
+      <div id="transport">
+        <button id="record" type="button"><i></i><span></span></button>
+        <button id="play" type="button" disabled></button>
+        <button id="export" type="button" data-t="exportWav" disabled></button>
+        <output id="take"></output>
+      </div>
       <div id="status" role="status"></div>
+      <button id="toggle-panels" type="button"><span data-t="panels"></span><kbd>H</kbd></button>
       <button id="toggle-setup" type="button" aria-controls="setup"><span data-t="setup"></span><kbd>S</kbd></button>
     </header>
-    <main>
-      <section id="level-rail" aria-hidden="true"><div class="ticks"></div><div class="pointer"></div></section>
-      <section id="stage">
-        <canvas id="view"></canvas>
-        <div id="pitch-line"></div>
-        <div id="level-line"></div>
-        <div id="readout"><span id="note"></span><span id="octave"></span><span id="detail"></span></div>
-        <p id="hint"></p>
-        <div id="blocked" hidden>
-          <h2></h2>
-          <p></p>
-          <div class="actions"><button id="retry" type="button" data-t="retry"></button><button id="open-settings" type="button" data-t="openWindowsSettings"></button></div>
-        </div>
+    <aside id="side">
+      <section>
+        <h2 data-t="sounds"></h2>
+        <div id="sounds" role="radiogroup"></div>
       </section>
-      <aside id="setup">
+      <section id="spell">
+        <h2 data-t="mandala"></h2>
+        <div class="hands">
+          <label class="check"><input id="spell-left" type="checkbox" /><span data-t="leftHand"></span></label>
+          <label class="check"><input id="spell-right" type="checkbox" /><span data-t="rightHand"></span></label>
+        </div>
+        <div class="knobs" data-knobs="spellPower spellSize sparks light"></div>
+        <button id="burst" type="button"><span data-t="burst"></span><kbd data-t="space"></kbd></button>
+      </section>
+    </aside>
+    <section id="stage">
+      <canvas id="view"></canvas>
+      <div id="level-rail" aria-hidden="true"><div class="ticks"></div><div class="pointer"></div></div>
+      <div id="pitch-line"></div>
+      <div id="readout"><span id="note"></span><span id="octave"></span><span id="detail"></span></div>
+      <dl id="gestures"><dt data-t="leftHand"></dt><dd id="g-left"></dd><dt data-t="rightHand"></dt><dd id="g-right"></dd></dl>
+      <p id="hint"></p>
+      <div id="blocked" hidden>
+        <h2></h2>
+        <p></p>
+        <div class="actions"><button id="retry" type="button" data-t="retry"></button><button id="open-settings" type="button" data-t="openWindowsSettings"></button></div>
+      </div>
+      <aside id="setup" hidden>
         <h2 data-t="devices"></h2>
         <label><span data-t="camera"></span><select id="camera"></select></label>
         <label><span data-t="output"></span><select id="output"></select></label>
@@ -34,17 +54,24 @@
         <label><span data-t="lowNote"></span><select id="low"></select></label>
         <label><span data-t="octaves"></span><select id="octaves"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
         <label class="check"><input id="swap" type="checkbox" /><span data-t="swap"></span></label>
-        <h2 data-t="out"></h2>
-        <div id="master">
-          <input id="fader" type="range" min="0" max="1" step="0.01" />
-          <div id="meter"><i></i><b></b></div>
-          <canvas id="scope" width="380" height="200"></canvas>
-        </div>
         <h2 data-t="display"></h2>
+        <label><span data-t="quality"></span><select id="quality"></select></label>
         <label><span data-t="language"></span><select id="lang"><option value="tr">Türkçe</option><option value="en">English</option></select></label>
         <label><span data-t="noteNames"></span><select id="naming"><option value="solfege">Do Re Mi</option><option value="letters">C D E</option></select></label>
       </aside>
-    </main>
+    </section>
+    <section id="deck">
+      <div class="group" id="scale-group">
+        <div id="wheel"></div>
+        <div class="column"><h2 data-t="scale"></h2><select id="scale"></select><div class="knobs" data-knobs="snap vibrato"></div></div>
+      </div>
+      <div class="group"><h2 data-t="filter"></h2><div class="knobs" data-knobs="cutoff resonance drive"></div></div>
+      <div class="group"><h2 data-t="delay"></h2><div class="knobs" data-knobs="delayTime delayFeedback delayMix"></div></div>
+      <div class="group"><h2 data-t="space_"></h2><div class="knobs" data-knobs="chorus reverbSize reverbMix"></div></div>
+      <div class="group" id="out-group"><h2 data-t="out"></h2>
+        <div id="master"><input id="fader" type="range" min="0" max="1" step="0.01" data-label="out" /><div id="meter"><i></i><b></b></div><canvas id="scope" width="300" height="170"></canvas></div>
+      </div>
+    </section>
     <footer id="ruler" aria-hidden="true"><div class="track"><div class="scale"></div><div class="needle"></div></div></footer>
   </body>
 </html>

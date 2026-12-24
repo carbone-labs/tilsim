@@ -2,18 +2,23 @@ import '@fontsource/ibm-plex-sans-condensed/latin-400.css';
 import '@fontsource/ibm-plex-sans-condensed/latin-ext-400.css';
 import '@fontsource/ibm-plex-sans-condensed/latin-500.css';
 import '@fontsource/ibm-plex-sans-condensed/latin-ext-500.css';
-import '@fontsource/ibm-plex-sans-condensed/latin-300.css';
+import '@fontsource/grenze/latin-300.css';
+import '@fontsource/grenze/latin-400.css';
+import '@fontsource/grenze/latin-ext-400.css';
 import './ui/style.css';
-import type { MeterFrame, TrackerEvent, TrackFrame } from '../shared/types';
+import { PATCHES } from '../shared/instruments';
+import { inScale, SCALES } from '../shared/scales';
+import type { HandState, MeterFrame, ScaleId, TrackerEvent, TrackFrame } from '../shared/types';
 import { describe, FIELD, midiToHz, midiToX } from '../shared/pitch';
-import { AudioEngine } from './audio/engine';
-import { loadSettings, saveSettings } from './settings';
-import { Stage } from './stage/stage';
+import { AudioEngine, MAX_RECORD_SECONDS } from './audio/engine';
+import { DEFAULTS, limitsOf, loadSettings, type NumberKey, type QualityChoice, saveSettings } from './settings';
+import { type Quality, Stage } from './stage/stage';
 import { classify, frameStream, openCamera, type CameraProblem } from './tracking/camera';
 import type { TrackerCommand } from './tracking/track.worker';
+import { Knob, NoteWheel, soundList } from './ui/controls';
 import { type Key, type Lang, setLang, t } from './ui/i18n';
 
-declare global { interface Window { desktop: { openCameraSettings(): Promise<void> } } }
+declare global { interface Window { desktop: { openCameraSettings(): Promise<void>; saveWav(name: string, bytes: Uint8Array): Promise<'saved' | 'cancelled' | 'failed'> } } }
 
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const settings = loadSettings();
@@ -36,7 +41,8 @@ let peakHold = 0;
 let scopeGain = 1;
 let media: MediaStream | null = null;
 
-function persist() { saveSettings(settings); }
+let saving = 0;
+function persist() { clearTimeout(saving); saving = window.setTimeout(() => saveSettings(settings), 150); }
 
 /* ---- Kamera ---- */
 let opening = 0;
@@ -44,6 +50,7 @@ async function startCamera(): Promise<void> {
   const attempt = ++opening;
   live = false;
   latest = null;
+  stage.setHands([], performance.now() / 1000);
   media?.getTracks().forEach((k) => k.stop());
   media = null;
   try {
@@ -71,6 +78,7 @@ function fail(p: NonNullable<typeof problem>) {
   problem = p;
   live = false;
   latest = null;
+  stage.setHands([], performance.now() / 1000);
   paintProblem();
 }
 function paintProblem() {
@@ -114,6 +122,7 @@ function paintScales() {
     const tick = document.createElement('i');
     tick.dataset.midi = String(midi);
     tick.className = pc === 0 ? 'root' : natural ? 'natural' : 'sharp';
+    if (inScale(midi, settings.root, settings.scale)) tick.classList.add('in');
     if (i === 0) tick.classList.add('first');
     if (i === span) tick.classList.add('last');
     if (natural && (settings.octaves < 4 || pc === 0 || pc === 7)) {
@@ -148,7 +157,7 @@ $('#level-rail .ticks').replaceChildren(...Array.from({ length: 21 }, (_, i) => 
 /* ---- Çizim döngüsü ---- */
 const el = {
   note: $('#note'), octave: $('#octave'), detail: $('#detail'), hint: $('#hint'), status: $('#status'), readout: $('#readout'),
-  pitch: $('#pitch-line'), level: $('#level-line'), needle: $('#ruler .needle'), pointer: $('#level-rail .pointer'),
+  pitch: $('#pitch-line'), needle: $('#ruler .needle'), pointer: $('#level-rail .pointer'), gLeft: $('#g-left'), gRight: $('#g-right'), take: $('#take'),
   bar: $('#meter i'), hold: $('#meter b'),
 };
 const text = (node: HTMLElement, s: string) => { if (node.textContent !== s) node.textContent = s; };
@@ -156,7 +165,6 @@ const scopeCanvas = $<HTMLCanvasElement>('#scope');
 const g = scopeCanvas.getContext('2d')!;
 let shownX = 0.5;
 let shownY = 0.5;
-let lastStage = 0;
 
 function paintOutput() {
   const db = (v: number) => Math.max(0, 1 + (20 * Math.log10(v + 1e-9)) / 54);
@@ -181,46 +189,151 @@ function paintOutput() {
   g.stroke();
 }
 
+function gestureName(h: HandState | undefined, locked: boolean, hold: boolean): string {
+  if (!h) return t(hold ? 'held' : 'gNone');
+  if (h.shape === 'fist') return t(locked ? 'gLocked' : 'gFist');
+  if (h.shape === 'two') return t('gTwo');
+  if (h.pinch > 0.35) return t('gPinch');
+  return t(h.tilt > 0.15 && h.side === 'right' ? 'gTilt' : 'gOpen');
+}
+const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+let failedFrames = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
-  // Kamera yeni kare vermediyse aynı görüntüyü yeniden çizip ekran kartını takipten çalma.
-  if (stage.hasNewFrame() || now - lastStage > 100) { stage.render(now / 1000, live); lastStage = now; }
-  if (!$('#setup').hidden) paintOutput();
   const c = latest?.control;
   const right = latest?.hands.find((h) => h.side === 'right');
   const left = latest?.hands.find((h) => h.side === 'left');
-  document.body.classList.toggle('playing', !!right);
-  el.level.classList.toggle('on', !!left);
-  if (c && right) {
-    const target = stage.toView(midiToX(c.midi, range()), 0).x;
-    shownX += (target - shownX) * 0.45;
-    const n = describe(c.midi, settings.naming);
+  const span = settings.octaves * 12;
+  const sounding = !!c && (c.on || c.hold !== null);
+  const midi = c ? (c.on ? c.midi : (c.hold ?? c.midi)) : 60;
+  try {
+    stage.render(now / 1000, live, { pitch: (midi - settings.lowMidi) / span, level: c?.level ?? 0.5, energy: Math.min(1, meter.rms * 3.2), note: midi }, c?.chord ?? 0);
+  } catch (e) { if (!failedFrames++) console.error('sahne:', e); }
+  if (settings.panels) paintOutput();
+  document.body.classList.toggle('playing', sounding);
+  if (c && sounding) {
+    shownX += (stage.toView(midiToX(midi, range()), 0).x - shownX) * 0.45;
+    const n = describe(midi, settings.naming);
     text(el.note, n.name.replace('♯', ''));
     el.note.classList.toggle('sharp', n.name.includes('♯'));
     text(el.octave, String(n.octave));
-    text(el.detail, `${n.cents >= 0 ? '+' : '−'}${Math.abs(n.cents)} cent   ${midiToHz(c.midi).toFixed(1)} Hz   ${t('level')} ${Math.round(c.level * 100)}`);
+    text(el.detail, `${n.cents >= 0 ? '+' : '−'}${Math.abs(n.cents)} cent   ${midiToHz(midi).toFixed(1)} Hz   ${t('level')} ${Math.round(c.level * 100)}`);
   }
+  if (settings.panels) wheel.point(sounding ? midi : null);
   if (c) shownY += (levelToY(c.level) - shownY) * 0.45;
   el.pitch.style.left = el.needle.style.left = `${shownX * 100}%`;
-  el.level.style.top = el.pointer.style.top = `${shownY * 100}%`;
-  text(el.hint, problem ? '' : !trackerReady ? t('loading') : !live ? t('starting') : !right ? t('noHands') : !left ? t('addLeft') : '');
+  el.pointer.style.top = `${shownY * 100}%`;
+  text(el.gLeft, live ? gestureName(left, true, false) : '');
+  text(el.gRight, live ? gestureName(right, false, c?.hold != null) : '');
+  text(el.hint, problem ? '' : !trackerReady ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
   text(el.status, latest && live ? `${latest.fps.toFixed(0)} ${t('frames')}   ${latest.inferMs.toFixed(0)} ${t('perFrame')}` : '');
+  if (audio?.recording) {
+    const seconds = (now - audio.startedAt) / 1000;
+    text(el.take, clock(seconds));
+    if (seconds >= MAX_RECORD_SECONDS) toggleRecord();
+  }
 }
 
 /* ---- Denetimler ---- */
-function sendConfig() { command({ type: 'config', range: range(), swap: settings.swap }); }
+function sendConfig() {
+  const { lowMidi, octaves, swap, root, scale, snap } = settings;
+  command({ type: 'config', config: { lowMidi, octaves, swap, root, scale, snap } });
+}
+let autoQuality: Quality = 'medium';
+let slowness = 60;
+let judgedAt = 0;
+/** Çalma gecikmesi görüntüden önemlidir. Eşikler ayrı, kararlar seyrektir; kalite ileri geri zıplamaz. */
+function judgeSpeed(inferMs: number, now: number) {
+  slowness += 0.08 * (inferMs - slowness);
+  if (settings.quality !== 'auto' || now - judgedAt < 6000) return;
+  const next: Quality = slowness > 95 ? 'low' : slowness < 45 ? 'medium' : autoQuality;
+  if (next !== autoQuality) { autoQuality = next; judgedAt = now; applySpell(); }
+}
+function applySpell() {
+  const before = stage.settings.quality;
+  stage.settings = { left: settings.spellLeft, right: settings.spellRight, power: settings.spellPower, size: settings.spellSize, sparks: settings.sparks, light: settings.light, quality: settings.quality === 'auto' ? autoQuality : settings.quality };
+  if (before !== stage.settings.quality) stage.build();
+}
+const percent = (v: number) => `%${Math.round(v * 100)}`;
+const formats: Partial<Record<NumberKey, (v: number) => string>> = {
+  cutoff: (v) => { const hz = 60 * 300 ** v; return hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`; },
+  delayTime: (v) => `${Math.round(v * 1000)} ms`,
+};
+const knobs = new Map<NumberKey, Knob>();
+for (const host of document.querySelectorAll<HTMLElement>('[data-knobs]')) {
+  for (const key of host.dataset.knobs!.split(' ') as NumberKey[]) {
+    const knob = new Knob(limitsOf(key), DEFAULTS[key], formats[key] ?? percent, (v) => {
+      settings[key] = v;
+      if (key === 'snap') sendConfig();
+      else if (key.startsWith('spell') || key === 'sparks' || key === 'light') applySpell();
+      else audio?.setParams(settings);
+      persist();
+    });
+    knob.set(settings[key]);
+    knobs.set(key, knob);
+    host.append(knob.el);
+  }
+}
+const wheel = new NoteWheel((pc) => { settings.root = pc; applyScale(); persist(); });
+$('#wheel').append(wheel.el);
+function applyScale() {
+  wheel.paint(Array.from({ length: 12 }, (_, i) => describe(60 + i, settings.naming).name), (pc) => inScale(pc, settings.root, settings.scale), settings.root);
+  sendConfig();
+  paintScales();
+}
+function pickSound(id: typeof settings.instrument) {
+  settings.instrument = id;
+  audio?.setParams(settings);
+  for (const b of document.querySelectorAll<HTMLElement>('#sounds button')) b.setAttribute('aria-checked', String(b.dataset.id === id));
+  persist();
+}
+function burst() { stage.burst(); audio?.burst(); }
+
+let note: Key | null = null;
+function paintTransport() {
+  $('#record').classList.toggle('on', !!audio?.recording);
+  text($('#record span'), t(audio?.recording ? 'stopRecord' : 'record'));
+  text($('#play'), t(audio?.playing ? 'stop' : 'play'));
+  const ready = !!audio && !audio.recording && audio.takeSeconds > 0;
+  $<HTMLButtonElement>('#play').disabled = $<HTMLButtonElement>('#export').disabled = !ready;
+  text(el.take, audio?.recording ? '' : ready ? `${clock(audio!.takeSeconds)}${note ? `   ${t(note)}` : ''}` : '');
+}
+function toggleRecord() {
+  if (!audio) return;
+  note = null;
+  audio.record(!audio.recording);
+  paintTransport();
+}
+async function exportWav() {
+  if (!audio) return;
+  const stamp = new Date().toLocaleString('sv').replaceAll(':', '-');
+  const result = await window.desktop.saveWav(`Hava Piyanosu ${stamp}.wav`, audio.wav()).catch(() => 'failed' as const);
+  note = result === 'cancelled' ? null : result === 'saved' ? 'saved' : 'saveFailed';
+  paintTransport();
+}
 function applyLanguage() {
   setLang(settings.lang);
   const names = Array.from({ length: 25 }, (_, i) => 36 + i);
   fill($('#low'), names.map((m) => { const n = describe(m, settings.naming); return { value: String(m), label: `${n.name}${n.octave}` }; }), String(settings.lowMidi));
-  paintScales();
+  fill($('#scale'), (Object.keys(SCALES) as ScaleId[]).map((k) => ({ value: k, label: t(k) })), settings.scale);
+  fill($('#quality'), (['auto', 'low', 'medium', 'high'] as const).map((k) => ({ value: k, label: t(k) })), settings.quality);
+  for (const [key, knob] of knobs) knob.label = t(key as Key);
+  soundList($('#sounds'), t, settings.instrument, pickSound);
+  applyScale();
+  paintTransport();
+  togglePanels(settings.panels);
   paintProblem();
   void listDevices();
 }
-function toggleSetup(open = !settings.setupOpen) {
+function toggleSetup(open = !!$('#setup').hidden) {
   $('#setup').hidden = !open;
   $('#toggle-setup').setAttribute('aria-expanded', String(open));
-  settings.setupOpen = open;
+}
+function togglePanels(show = !settings.panels) {
+  settings.panels = show;
+  document.body.classList.toggle('bare', !show);
+  text($('#toggle-panels span'), t(show ? 'panels' : 'panelsShow'));
   persist();
 }
 function bind<T extends HTMLInputElement | HTMLSelectElement>(sel: string, apply: (e: T) => void) {
@@ -235,19 +348,35 @@ bind<HTMLSelectElement>('#output', (e) => {
 bind<HTMLSelectElement>('#low', (e) => { settings.lowMidi = Number(e.value); sendConfig(); paintScales(); });
 bind<HTMLSelectElement>('#octaves', (e) => { settings.octaves = Number(e.value); sendConfig(); paintScales(); });
 bind<HTMLInputElement>('#swap', (e) => { settings.swap = e.checked; sendConfig(); });
-bind<HTMLInputElement>('#fader', (e) => { settings.master = Number(e.value); audio?.setMaster(settings.master); });
+bind<HTMLInputElement>('#fader', (e) => { settings.master = Number(e.value); audio?.setParams(settings); });
+bind<HTMLSelectElement>('#scale', (e) => { settings.scale = e.value as ScaleId; applyScale(); });
+bind<HTMLSelectElement>('#quality', (e) => { settings.quality = e.value as QualityChoice; applySpell(); });
+bind<HTMLInputElement>('#spell-left', (e) => { settings.spellLeft = e.checked; applySpell(); });
+bind<HTMLInputElement>('#spell-right', (e) => { settings.spellRight = e.checked; applySpell(); });
 bind<HTMLSelectElement>('#lang', (e) => { settings.lang = e.value as Lang; applyLanguage(); });
 bind<HTMLSelectElement>('#naming', (e) => { settings.naming = e.value as typeof settings.naming; applyLanguage(); });
 $('#toggle-setup').addEventListener('click', () => toggleSetup());
 $('#retry').addEventListener('click', () => void startCamera());
 $('#open-settings').addEventListener('click', () => void window.desktop.openCameraSettings());
+$('#toggle-panels').addEventListener('click', () => togglePanels());
+$('#burst').addEventListener('click', burst);
+$('#record').addEventListener('click', toggleRecord);
+$('#play').addEventListener('click', () => { if (audio?.playing) audio.stop(); else audio?.play(paintTransport); paintTransport(); });
+$('#export').addEventListener('click', () => void exportWav());
 addEventListener('keydown', (e) => {
-  if (e.key.toLowerCase() === 's' && !e.ctrlKey && !e.altKey && !(e.target instanceof HTMLSelectElement)) toggleSetup();
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.target instanceof HTMLSelectElement) return;
+  const k = e.key.toLowerCase();
+  if (k === 's') toggleSetup();
+  else if (k === 'h') togglePanels();
+  else if (k === 'r') toggleRecord();
+  else if (k === 'escape') toggleSetup(false);
+  else if (k === ' ') { e.preventDefault(); burst(); }
+  else if (/^[0-9]$/.test(k)) pickSound(PATCHES[(Number(k) + 9) % 10]!.id);
 });
 
 /* ---- Başlangıç ---- */
 worker.onmessage = ({ data }: MessageEvent<TrackerEvent>) => {
-  if (data.type === 'frame') { if (live) latest = data; }
+  if (data.type === 'frame') { if (live) { latest = data; judgeSpeed(data.inferMs, performance.now()); stage.setHands(data.hands, performance.now() / 1000); if (data.control.burst) stage.burst(); } }
   else if (data.type === 'ready') { trackerReady = true; document.body.dataset.delegate = data.delegate; }
   else { console.error('takip:', data.message); fail('tracker'); }
 };
@@ -259,17 +388,20 @@ async function boot() {
   $<HTMLSelectElement>('#octaves').value = String(settings.octaves);
   $<HTMLInputElement>('#swap').checked = settings.swap;
   $<HTMLInputElement>('#fader').value = String(settings.master);
+  $<HTMLInputElement>('#spell-left').checked = settings.spellLeft;
+  $<HTMLInputElement>('#spell-right').checked = settings.spellRight;
   applyLanguage();
-  toggleSetup(settings.setupOpen);
+  applySpell();
   requestAnimationFrame(frame);
 
   const channel = new MessageChannel();
   command({ type: 'init', base: new URL('.', location.href).href, audio: channel.port1, delegate: localStorage.getItem('delegate') === 'CPU' ? 'CPU' : 'GPU' }, [channel.port1]);
-  sendConfig();
   const camera = startCamera();
   audio = await AudioEngine.start();
   audio.connect(channel.port2);
-  audio.setMaster(settings.master);
+  audio.setParams(settings);
+  audio.onTake = paintTransport;
+  paintTransport();
   audio.onMeter = (m) => (meter = m);
   await camera;
   if (settings.outputId) await audio.setOutput(settings.outputId).catch(() => undefined);

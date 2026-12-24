@@ -1,0 +1,32 @@
+import { expect, it } from 'vitest';
+import { Aura, palmPlane, toInput, type V3 } from '../src/renderer/stage/aura';
+import type { HandState } from '../src/shared/types';
+import { ASPECT, pose } from './helpers';
+const project = (p: { x: number; y: number; z: number }): V3 => [(p.x - 0.5) * ASPECT, 0.5 - p.y, -p.z];
+const state = (shape: HandState['shape'], x = 0.7): HandState => ({ ...pose('right', { x }), shape, open: 1, pinch: 0, tilt: 0 });
+const music = { pitch: 0.5, level: 0.5, energy: 0.3, note: 60 };
+it('kameraya dönük avucun normali izleyiciye bakar, el arkası bakmaz', () => {
+  const pts = pose('right').landmarks.map(project);
+  expect(palmPlane(pts, 'right').facing).toBeGreaterThan(0.9);
+  expect(palmPlane(pose('left').landmarks.map(project), 'left').facing).toBeGreaterThan(0.9);
+  expect(palmPlane(pts.map(([x, y, z]) => [-x, y, z]), 'right').facing).toBeLessThan(-0.9);
+});
+it('açılınca doğar, yumrukta içe çekilip parlayarak söner, eli takip eder', () => {
+  const a = new Aura('right');
+  let now = 0;
+  const run = (n: number, s: HandState | null) => { for (let i = 0; i < n; i++) { if (i % 3 === 0) a.see(s ? toInput(s, project).input : null, now); now += 1 / 60; a.update(1 / 60, now, music, 1); } };
+  run(90, state('open'));
+  expect(a.draw).toBe(1);
+  const full = a.radius;
+  expect(full).toBeGreaterThan(0.25);
+  run(6, state('fist'));
+  expect(a.pull).toBe(1);
+  expect(a.radius).toBeLessThan(full);
+  run(10, state('fist'));
+  expect(a.life).toBe(0);
+  expect(a.flash).toBeGreaterThan(0.1);
+  run(90, state('fist'));
+  expect(a.alive).toBe(false);
+  run(60, state('open', 0.4));
+  expect(a.center[0]).toBeCloseTo((pose('right', { x: 0.4 }).palm.x - 0.5) * ASPECT, 1);
+});
