@@ -308,8 +308,8 @@ export class Stage {
   }
 
   /** Bir büyü etkisi başlatır. at kamera koordinatı; path verilirse çizilen iz parlayarak söner. */
-  cast(id: CastId | null, at: { x: number; y: number; size: number; side?: Side; path?: V2[] }): void {
-    if (at.path?.length && at.side) { const ink = this.inks[at.side]; ink.path = at.path.map((p) => this.toScene(p)); ink.live = false; ink.flare = id ? 1 : 0.2; ink.fade = 1; }
+  cast(id: CastId | null, at: { x: number; y: number; size: number; paths?: Strokes }): void {
+    for (const side of ['left', 'right'] as const) { const path = at.paths?.[side]; if (!path?.length) continue; const ink = this.inks[side]; ink.path = path.map((p) => this.toScene(p)); ink.live = false; ink.flare = id ? 1 : 0.2; ink.fade = 1; }
     if (!id) return;
     // Aynı etki yeniden başlar; yoksa en eski yuva kullanılır.
     const kind = CASTS.indexOf(id); const left = (c: Cast) => (c.kind < 0 ? -1 : c.kind === kind ? -0.5 : c.long - c.t);
@@ -329,13 +329,13 @@ export class Stage {
       (c.uCK!.value as number[])[i] = k.kind; (c.uCT!.value as number[])[i] = k.t; (c.uCA!.value as Vector4[])[i]!.set(k.at[0], k.at[1], k.size, age);
       mesh.visible = on && CASTS[k.kind] !== 'ripple';
       m.uKind!.value = k.kind; m.uT!.value = k.t; m.uLong!.value = k.long; (m.uAt!.value as Vector2).set(...k.at); m.uSize!.value = k.size; m.uSeed!.value = k.seed; m.uAspect!.value = this.aspect; m.uPx!.value = px; m.uTime!.value = time;
-      const rate = on ? this.settings.sparks * [2.2 * (1 - age), 2.6 * (1 - age), k.t < 0.42 ? 2 : 0, 2.2 * (1 - age), k.t < 0.3 ? 2.4 : 0, 0.9 * (1 - age), age < 0.7 ? 0.10 : 0, k.t < 0.12 ? 14 : 0][k.kind]! : 0;
+      const rate = on ? this.settings.sparks * [2.2 * (1 - age), 2.6 * (1 - age), k.t < 0.42 ? 2 : 0, 2.2 * (1 - age), k.t < 0.3 ? 2.4 : 0, 0.9 * (1 - age), age < 0.7 ? 0.10 : 0, k.t < 0.12 ? 14 : 0, 0.35 * (1 - age), 0.45 * (1 - age), 3 * Math.min(1, age * 6) * (1 - age), 0.9 * (1 - age)][k.kind]! : 0;
       emit[i]!.set(k.at[0], k.at[1], k.size, rate); kinds[i] = Math.max(0, k.kind);
     });
     (['left', 'right'] as const).forEach((side, i) => {
       const ink = this.inks[side]; const tone = this.hands2.uKind[i]!;
       if (!ink.live) { ink.fade = Math.max(0, ink.fade - dt / (ink.flare > 0.05 ? 1.1 : 0.35)); ink.flare *= Math.exp(-dt / 0.5); }
-      emit[2 + i]!.set(ink.tip?.[0] ?? 0, ink.tip?.[1] ?? 0, 0.1, ink.live ? this.settings.sparks * 0.5 : 0); kinds[2 + i] = 10 + tone;
+      emit[2 + i]!.set(ink.tip?.[0] ?? 0, ink.tip?.[1] ?? 0, 0.1, ink.live ? this.settings.sparks * 0.5 : 0); kinds[2 + i] = 20 + tone;
       ink.mesh.visible = ink.fade > 0 && ink.path.length > 2;
       if (!ink.mesh.visible) return;
       // Köşeleri yumuşat, tampona sığacak kadar seyrelt.

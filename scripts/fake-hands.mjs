@@ -1,5 +1,5 @@
 // Gerçek kamera açmadan uçtan uca deneme için çizilmiş iki elli sahte kamera videosu (Y4M) üretir.
-// Kullanım: node scripts/fake-hands.mjs <çıktı.y4m>
+// Kullanım: node scripts/fake-hands.mjs <çıktı.y4m> [yuz]   (yuz: çizilmiş yüz ağzını açar, sol açık avuç o sırada çember çizer)
 import { createWriteStream } from 'node:fs';
 const W = 640, H = 360, FRAMES = 150, S = 170;
 // Kullanıcının sağ eli, avuç kameraya dönük, ham (aynasız) görüntüde: başparmak sağa bakar.
@@ -47,6 +47,31 @@ function sprite(flip, curl) {
 const CURLS = [0, .5, 1], right = CURLS.map((c) => sprite(1, c)), left = CURLS.map((c) => sprite(-1, c));
 // 0-79 açık, 80-109 sağ yumruk, 110-129 iki yumruk, sonra ikisi birden açılır.
 const step = (f, on, off) => f < on || f >= off ? 0 : f === on || f === off - 1 ? 1 : 2;
+const FACE = process.argv[3] === 'yuz';
+/** Yüz modelinin tanıyabildiği kadar ayrıntılı çizim: kafa, saç, göz, burun ve açılan ağız. */
+function face(gap) {
+  const cx = 320, cy = 150, blob = (x, y, rx, ry) => 1 - Math.hypot(x / rx, y / ry);
+  for (let y = 20; y < 330; y++) for (let x = 200; x < 440; x++) {
+    const u = x - cx, v = y - cy; let c = null;
+    if (v > 60 && Math.abs(u) < 34 && v < 130) c = [150, 108, 88];
+    if (v > 105 && blob(u, v - 190, 118, 86) > 0) c = [58, 70, 92];
+    if (blob(u, v + 14, 66, 84) > 0) c = [48, 34, 28];
+    const h = blob(u, v, 58, 80);
+    if (h > 0 && v > -52 + Math.abs(u) * .12) { const s = .62 + .38 * Math.sqrt(Math.min(1, h * 2)) - u * .0012; c = [226 * s, 172 * s, 146 * s]; }
+    for (const e of [-1, 1]) {
+      const a = u - e * 23, b = v + 12;
+      if (Math.abs(a) < 13 && Math.abs(b + 13 + a * a * .02) < 2.6) c = [60, 42, 34];
+      if (blob(a, b, 11, 5.5) > 0) c = blob(a, b, 4.6, 5) > 0 ? [28, 20, 18] : [238, 234, 228];
+      else if (blob(a, b, 13, 8) > 0) c = [160, 112, 94];
+      if (blob(u - e * 6, v - 22, 4, 2.6) > 0) c = [110, 68, 58];
+    }
+    if (Math.abs(u) < 4 && v > -8 && v < 20 && u > 0) c = [180, 132, 110];
+    const m = v - 43 - gap / 2;
+    if (blob(u, m, 23, 7 + gap / 2) > 0) c = [172, 78, 76];
+    if (gap > 1 && blob(u, m, 17, gap / 2 + 1) > 0) c = [46, 16, 18]; else if (gap <= 1 && Math.abs(m) < 1 && Math.abs(u) < 20) c = [92, 38, 40];
+    if (c) rgb.set(c, (y * W + x) * 3);
+  }
+}
 const out = createWriteStream(process.argv[2]);
 out.write(`YUV4MPEG2 W${W} H${H} F30:1 Ip A1:1 C420jpeg\n`);
 const rgb = new Float32Array(W * H * 3);
@@ -63,8 +88,14 @@ for (let f = 0; f < FRAMES; f++) {
     const g = 74 + 40 * (1 - y / H) + 18 * Math.sin(x / 90) + (Math.abs(x - 320) < 62 && y > 90 ? -34 : 0);
     rgb.set([g, g * 1.02, g * .98], (y * W + x) * 3);
   }
+  if (FACE) {
+    const k = Math.min(1, Math.max(0, (f - 38) / 62)) * 2 * Math.PI;
+    face(f >= 28 && f < 112 ? 22 : 0);
+    put(right[0], .16, .6); put(left[0], .78 + .1 * Math.sin(k), .55 - .16 * Math.cos(k));
+  } else {
   put(right[step(f, 80, 130)], .27 + .09 * Math.sin(a), .5);
   put(left[step(f, 110, 130)], .75, .5 + .1 * Math.sin(a));
+  }
   const yuv = Buffer.alloc((W * H * 3) / 2);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const i = (y * W + x) * 3, [r, g, b] = [rgb[i], rgb[i + 1], rgb[i + 2]];

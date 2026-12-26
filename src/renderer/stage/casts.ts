@@ -85,6 +85,44 @@ export const castFragment = /* glsl */ `
       float front = uT * 1.5, e = r - front, n = noise2(vec2(atan(d.y, d.x) * 7., uT * 3. + uSeed));
       c = tone(0, .55) * (exp(-pow(e / .012, 2.)) * pow(n, 3.) * 2.2 + exp(-pow(e / .05, 2.)) * pow(n, 2.) * .25) * exp(-uT * 2.6);
     }
+    else if (uKind == 8) {
+      // Rün küpü: iç içe iki küp ters yönlerde döner, köşeleri kor gibi yanar.
+      float S = max(uSize, .1) * 1.05 * (1. - exp(-uT * 4.)), sum = 0.;
+      if (r < S * 2.4 + .05) for (int j = 0; j < 2; j++) {
+        float a = uT * (j == 0 ? .9 : -1.5) + uSeed, b = .55 + .35 * sin(uT * .7 + float(j)), z = S * (j == 0 ? 1. : .5);
+        mat3 m = mat3(cos(a), 0., -sin(a), 0., 1., 0., sin(a), 0., cos(a)); mat3 k = mat3(1., 0., 0., 0., cos(b), sin(b), 0., -sin(b), cos(b)); m = k * m;
+        for (int i = 0; i < 12; i++) {
+          int ax = i / 4; float s1 = (i & 1) == 0 ? -1. : 1., s2 = (i & 2) == 0 ? -1. : 1.;
+          vec3 v0 = ax == 0 ? vec3(-1., s1, s2) : ax == 1 ? vec3(s1, -1., s2) : vec3(s1, s2, -1.), v1 = ax == 0 ? vec3(1., s1, s2) : ax == 1 ? vec3(s1, 1., s2) : vec3(s1, s2, 1.);
+          v0 = m * v0 * z; v1 = m * v1 * z; vec2 p0 = v0.xy / (1. - v0.z * .9), p1 = v1.xy / (1. - v1.z * .9), g = p1 - p0; float h = clamp(dot(d - p0, g) / dot(g, g), 0., 1.), near = .55 + .45 * mix(v0.z, v1.z, h) / max(z, .01);
+          float n = noise2(vec2(h * 7. + float(i) * 9., uT * 2.4)); sum += line(length(d - p0 - g * h) + (n - .5) * .004, .0030 + .0034 * n) * (.8 + 1.3 * n) * near * (j == 0 ? 1.2 : 1.1);
+        }
+      }
+      sum *= in_ * out_; c = tone(0, clamp(.2 + sum * .36, 0., 1.)) * min(sum, 3.) * .8;
+    } else if (uKind == 9) {
+      // Kor çiçeği: taç yaprakları kat kat açılır ve nabız gibi atar.
+      float beat = exp(-fract(uT * 1.15) * 5.) + .7 * exp(-fract(uT * 1.15 - .22) * 7.), R = max(uSize, .1) * 1.7 * (1. + .07 * beat), an = atan(d.y, d.x), sum = 0.;
+      for (float i = 0.; i < 4.; i++) {
+        float open = smoothstep(i * .09, i * .09 + .32, age), n = 5. + i * 2., a = an + i * .31 + uT * (.12 - i * .07), lobe = abs(cos(a * n * .5)), rr = R * open * (.34 + .22 * i) * (.42 + .58 * pow(lobe, .55));
+        float g = noise2(vec2(a * 4. + i * 7., r * 14. - uT * 1.4)), vein = pow(1. - abs(fract(a * n / TAU * 4.) * 2. - 1.), 12.);
+        sum += line((r - rr) * .8, .0024 + .003 * g) * (.9 + 1.3 * g) * (1. - i * .10) + smoothstep(rr, rr * .5, r) * smoothstep(rr * .15, rr * .6, r) * (.10 + vein * .55 * g);
+      }
+      sum = (sum + exp(-r * 34.) * (1. + beat)) * in_ * out_ * (.75 + .5 * beat); c = tone(3, clamp(.18 + sum * .32, 0., 1.)) * min(sum, 3.) * .72;
+    } else if (uKind == 10) {
+      // Kum fırtınası: yatay akan ince taneler.
+      float gust = smoothstep(.3, .8, noise2(vec2(p.x * 1.6 - uT * 1.9, p.y * 2.2 + 3.))), n = pow(noise2(vec2(p.x * 9. - uT * 13., p.y * 120.)), 6.) + .6 * pow(noise2(vec2(p.x * 5. - uT * 8., p.y * 46. + sin(p.x * 3. - uT * 2.) * 2.)), 5.);
+      float sum = n * gust * in_ * out_; c = tone(6, .35 + .4 * n) * sum * .8;
+    } else if (uKind == 11) {
+      // Alev kanatlar: omuzdan yelpaze gibi açılan tüyler, uçları kıvrık.
+      float open = smoothstep(.0, .24, age) * (1. - .25 * smoothstep(.75, 1., age)), flap = sin(uT * 4.2) * .10 * smoothstep(.2, .4, age), L = .30 + uSize * 1.1, sum = 0.; vec2 w = vec2(abs(d.x) - .025, d.y - .02);
+      for (float i = 0.; i < 11.; i++) {
+        float k = i / 10., a = mix(-1.25, mix(-1.15, .98, 1. - k), open) + flap * (1.2 - k), len = L * (1.12 - .62 * k) * (.35 + .65 * open);
+        vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * w; float x = q.x / len; if (x < -.02 || x > 1.06) continue;
+        float y = q.y + len * .30 * x * x, half_ = .066 * L / .45 * sqrt(max(0., x)) * max(0., 1. - x * x) + .001, n = noise2(vec2(x * 9. - uT * 3., i * 5. + y * 60.)), barb = pow(1. - abs(fract((x * 15. - abs(y) * 26.)) * 2. - 1.), 3.);
+        sum += smoothstep(.02, .34, x) * (line(y, .0013 + .0014 * n) * (1. - x * .5) * .6 + line(abs(y) - half_, .0012) * (.3 + n) * .75 + smoothstep(half_, half_ * .3, abs(y)) * (.05 + barb * (.15 + .5 * n)));
+      }
+      sum *= in_ * out_; c = tone(0, clamp(.14 + sum * .34, 0., 1.)) * min(sum, 3.) * .72;
+    }
     o = vec4(c, 1.);
   }
 `;
@@ -130,6 +168,11 @@ export const castBend = /* glsl */ `
           float edge = fract(r / .125); castShade *= mix(1., .62 + .38 * smoothstep(0., .22, edge) * smoothstep(1.02, .86, edge), env);
         }
       } else if (k == 6) castDark = max(castDark, smoothstep(0., .035, age) * smoothstep(1., .82, age));
+      else if (k == 10) {
+        // Rüzgâr görüntüyü tane tane sürükler; satırlar ayrı hızda kayar.
+        vec2 q = (uv - .5) * asp; float gust = noise2(vec2(q.x * 1.6 - t * 1.9, q.y * 2.2 + 3.)), row = noise2(vec2(q.x * 7. - t * 5., q.y * 70.)), grain = hash(floor(uv * vec2(uAspect, 1.) * 300.) + floor(t * 12.));
+        float f = env * smoothstep(.22, .75, gust); uv.x -= f * (row * .16 + grain * .045) / uAspect; uv.y += f * (grain - .5) * .022; castShade *= 1. - f * .35 * grain; castGlint += vec3(.30, .20, .10) * f * (row * .5 + .25);
+      }
       else if (k == 7) {
         float e = r - t * 1.5, f = exp(-pow(e / .09, 2.)) * exp(-t * 2.1); uv -= n * f * .11 / asp; castGlint += vec3(.5, .46, .4) * f * f * .16; castShade *= 1. - .35 * exp(-pow((e + .11) / .06, 2.)) * exp(-t * 2.5);
       } else if (k == 2) castGlint += vec3(.30, .36, .40) * exp(-t * 9.) * .5;
@@ -155,7 +198,11 @@ export const castSpawn = /* glsl */ `
       else if (k == 5) { float d = .125 * (1. + floor(r2 * 5.)); a.xy = c + e * d; v.xy = t * d * (r3 < .5 ? 1.5 : -1.5); kind = 4.; }
       else if (k == 6) { a.xy = (vec2(r1, r2) - .5) * vec2(uAspect, 1.); v.xy = (vec2(r3, r4) - .5) * .05; a.w = 1. + 2.2 * r3; v.z = .25 + .3 * r4; kind = 6.; }
       else if (k == 7) { a.xy = c + e * R * .6; v.xy = e * (1.2 + 2.4 * r2); a.w = .25 + .5 * r4; }
-      else { a.xy = c; v.xy = e * (.05 + .45 * r2 * r2); a.w = .25 + .7 * r4; kind = float(k - 10); }
+      else if (k == 8) { a.xy = c + e * R * (.7 + .7 * r2); v.xy = t * R * (1.5 + 2. * r3); a.w = .4 + .7 * r4; }
+      else if (k == 9) { a.xy = c + e * R * (.3 + r2); v.xy = e * (.12 + .5 * r3) + t * (r4 - .5) * .3; a.w = .6 + 1.2 * r4; kind = 3.; }
+      else if (k == 10) { a.xy = vec2(-.55 + 1.1 * r1, r2 - .5) * vec2(uAspect, 1.); v.xy = vec2(1.3 + 1.7 * r3, (r4 - .5) * .35); a.w = .4 + .6 * r4; kind = 6.; }
+      else if (k == 11) { float s = r1 < .5 ? -1. : 1., d = .1 + r2 * (.34 + R); a.xy = c + vec2(s * d, .12 + .16 * sin(d * 6.) - r3 * d * .8); v.xy = vec2(s * (.1 + .4 * r4), -.05 - .3 * r3); a.w = .6 + 1.1 * r4; }
+      else { a.xy = c; v.xy = e * (.05 + .45 * r2 * r2); a.w = .25 + .7 * r4; kind = float(k - 20); }
       a.z = 0.; v.w = kind; return true;
     }
     return false;

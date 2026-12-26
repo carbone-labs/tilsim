@@ -76,8 +76,8 @@ const main = async () => {
     // İşaretler: her simge etkisini dener, listeden seçilen etki bağlanır ve saklanır.
     await p.click('#tab-signs');
     const names = [];
-    for (let i = 0; i < 8; i++) { await p.click(`#signs .row:nth-child(${i + 1}) button`); await wait(260); names.push(await p.evaluate(() => document.querySelector('#hint.cast')?.textContent)); if (i === 3) { await wait(900); await a.shot('07-isaretler.png'); } }
-    check('sekiz işaret sekiz ayrı etki başlatıyor', new Set(names).size === 8 && names.every(Boolean), names.join(', '));
+    for (let i = 0; i < 12; i++) { await p.click(`#signs .row:nth-child(${i + 1}) button`); await wait(260); names.push(await p.evaluate(() => document.querySelector('#hint.cast')?.textContent)); if (i === 3) { await wait(900); await a.shot('07-isaretler.png'); } }
+    check('on iki işaret on iki ayrı etki başlatıyor', new Set(names).size === 12 && names.every(Boolean), names.join(', '));
     await p.selectOption('#signs .row:nth-child(1) select', 'none'); await wait(1500); await p.click('#signs .row:nth-child(1) button'); await wait(100);
     check('kapatılan işaret etki başlatmıyor ve seçim saklanıyor', await p.evaluate(() => !document.querySelector('#hint.cast') && JSON.parse(localStorage.getItem('settings.v2')).casts.circle === 'none'));
     check('etkiler hatasız çiziliyor', !a.logs.some((l) => /Shader Error|GL_INVALID|sahne:|pageerror/.test(l)));

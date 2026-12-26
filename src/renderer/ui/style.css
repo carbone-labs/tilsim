@@ -62,9 +62,18 @@ input[type='checkbox']:checked { background: var(--brass); box-shadow: inset 0 0
 .tabs button { justify-content: center; font: 400 19px/1 var(--serif); padding: 9px 0 8px; background: #121312; border: 0; box-shadow: inset 0 -1px #2b2c29; color: #8b877c; }
 .tabs button + button { border-left: 1px solid var(--cut); }
 .tabs button[aria-selected='true'] { background: none; box-shadow: inset 0 2px var(--brass); color: var(--text); }
-#signs, .signs .spell-head, .signs #spells { display: none; }
+#signs, #draw-box, .signs .spell-head, .signs #spells, .signs .knobs, .signs #burst { display: none; }
+.signs #draw-box { display: grid; gap: 8px; margin-bottom: 10px; }
+#draw-box label { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 8px; }
+#mouth-row { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: center; color: var(--quiet); font-size: 13px; }
+/* Dolgu ağzın o anki açıklığı, çentik çizimin başladığı eşik. */
+#lip { position: relative; height: 14px; background: var(--cut); box-shadow: 0 1px #35363288; }
+#lip i { position: absolute; inset: 3px 0; background: #6b5a35; transform: scaleX(0); transform-origin: left; }
+#lip i.on { background: var(--lit); }
+#lip input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: ew-resize; }
+#lip input::-webkit-slider-thumb { appearance: none; width: 5px; height: 20px; background: var(--brass); border: 1px solid var(--cut); }
 .signs #signs { display: block; margin-bottom: 9px; border-bottom: 1px solid var(--cut); }
-#signs .row { display: grid; grid-template-columns: 27px 55px minmax(0, 1fr); align-items: center; gap: 5px; height: clamp(20px, 2.95vh, 27px); border-top: 1px solid var(--cut); box-shadow: inset 0 1px #2b2c29; }
+#signs .row { display: grid; grid-template-columns: 27px 55px minmax(0, 1fr); align-items: center; gap: 5px; height: clamp(19px, 2.5vh, 27px); border-top: 1px solid var(--cut); box-shadow: inset 0 1px #2b2c29; }
 #signs button { width: 27px; height: 100%; padding: 0; justify-content: center; background: none; border: 0; box-shadow: none; }
 #signs svg { width: 20px; height: 20px; overflow: visible; }
 #signs path { fill: none; stroke: var(--brass); stroke-width: .17; stroke-linejoin: round; }

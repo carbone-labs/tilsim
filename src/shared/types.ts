@@ -18,11 +18,12 @@ export interface HandState extends TrackedHand {
 }
 
 /** Havada yapılan büyü işaretleri: altısı çizilir, ikisi el hareketidir. */
-export interface CastEvent { sign: SignId; side: Side; /** Sahnedeki merkez ve boy; boy kadraj yüksekliğine orandır. */ x: number; y: number; size: number; path: [number, number][] }
+export interface CastEvent { sign: SignId; side: Side; /** Sahnedeki merkez ve boy; boy kadraj yüksekliğine orandır. */ x: number; y: number; size: number; paths: Strokes }
 export type Strokes = Partial<Record<Side, [number, number][]>>;
 
 export type ScaleId = 'chromatic' | 'major' | 'minor' | 'harmonic' | 'pentatonic' | 'blues' | 'hicaz';
-export interface PlayConfig { lowMidi: number; octaves: number; swap: boolean; root: number; scale: ScaleId; snap: number }
+export interface PlayConfig { lowMidi: number; octaves: number; swap: boolean; root: number; scale: ScaleId; snap: number; /** Çizim ne zaman başlar: ağız açılınca (varsayılan) ya da tek işaret parmağıyla. */ draw?: DrawMode; /** Ağzın açık sayıldığı oran. */ mouth?: number }
+export type DrawMode = 'mouth' | 'finger'
 export type PlayRange = Pick<PlayConfig, 'lowMidi' | 'octaves'>;
 
 /** Takip worker'ından doğrudan ses işlemcisine giden tek mesaj türü. */
@@ -41,7 +42,7 @@ export interface ControlFrame {
   locked: boolean;
 }
 
-export interface TrackFrame { type: 'frame'; hands: HandState[]; control: ControlFrame; casts: CastEvent[]; strokes: Strokes; /** Bir kamera karesinin işlenme süresi. */ stepMs: number; /** Modelin parmakları çözme süresi. */ modelMs: number; fps: number }
+export interface TrackFrame { type: 'frame'; hands: HandState[]; control: ControlFrame; casts: CastEvent[]; strokes: Strokes; /** Çizilip okunamayan işaretin en yakını. */ missed: SignId | null; mouth: { open: boolean; seen: boolean; amount: number } | null; /** Bir kamera karesinin işlenme süresi. */ stepMs: number; /** Modelin parmakları çözme süresi. */ modelMs: number; fps: number }
 export type TrackerEvent = TrackFrame | { type: 'ready'; delegate: 'GPU' | 'CPU' } | { type: 'error'; message: string };
 
 export interface MeterFrame { type: 'meter'; peak: number; rms: number; scope: Float32Array }

@@ -1,9 +1,11 @@
 import type { PlayConfig, TrackerEvent } from '../../shared/types';
 import { pyramid } from './flow';
+import type { FaceCommand, FaceEvent } from './face.worker';
 import { Follower } from './follower';
 import { Performer } from './gestures';
 import { HandAssigner } from './hands';
 import { Shrinker } from './pixels';
+import { Mouth } from './mouth';
 import type { ModelCommand, ModelEvent } from './model.worker';
 
 export type TrackerCommand =
@@ -56,6 +58,28 @@ class Eye {
     this.send({ type: 'look', id, width: w, height: h, pixels: pixels.buffer }, [pixels.buffer]);
   }
 }
+/** Yüz modeli yalnızca ağızla çizim seçiliyken yüklenir ve bakar. Bozulursa çalma sürer. */
+class Face {
+  readonly mouth = new Mouth();
+  private worker: Worker | null = null; private busy = true; private looked = -10; private broken = false;
+  constructor(private base: string) {}
+  private send(c: FaceCommand, transfer: Transferable[] = []) { this.worker!.postMessage(c, transfer); }
+  look(image: ImageData, seconds: number): void {
+    if (config.draw === 'finger' || this.broken) return;
+    if (!this.worker) {
+      this.worker = new Worker(new URL('./face.worker.ts', import.meta.url), { type: 'module' });
+      const stop = (m: string) => { this.broken = true; this.mouth.open = false; console.error('yüz takibi:', m); };
+      this.worker.onerror = (e) => stop(e.message);
+      this.worker.onmessage = ({ data }: MessageEvent<FaceEvent>) => { this.busy = false; if (data.type === 'mouth') this.mouth.next(data.amount, data.at, config.mouth ?? 0.28); else if (data.type === 'error') stop(data.message); };
+      this.send({ type: 'init', base: this.base });
+    }
+    if (this.busy || seconds - this.looked < 0.06) return;
+    this.busy = true; this.looked = seconds; const pixels = image.data.slice();
+    this.send({ type: 'look', at: seconds, width: image.width, height: image.height, pixels: pixels.buffer }, [pixels.buffer]);
+  }
+  get report() { return config.draw === 'finger' ? null : { open: this.mouth.open, seen: this.mouth.seen, amount: this.mouth.amount }; }
+}
+let face: Face;
 let begin!: (e: Eye[]) => void;
 const eyes = new Promise<Eye[]>((r) => (begin = r));
 
@@ -80,16 +104,18 @@ async function run(stream: ReadableStream<VideoFrame>): Promise<void> {
     try { image = await shrinker.read(frame); } finally { frame.close(); }
     follower.frame(id, seconds, pyramid(image.data, image.width, image.height));
     for (const e of looking) e.look(id, image, seconds);
-    const { hands, control, casts, strokes } = performer.next(assigner.assign(follower.hands, seconds, config.swap), config, seconds, aspect);
+    face.look(image, seconds);
+    const { hands, control, casts, strokes, missed } = performer.next(assigner.assign(follower.hands, seconds, config.swap), config, seconds, aspect, face.mouth);
     audio?.postMessage(control); // Arayüz iş parçacığına uğramadan doğrudan sese.
     if (previous) fps += 0.1 * (1000 / Math.max(1, start - previous) - fps);
     previous = start;
-    scope.postMessage({ type: 'frame', hands, control, casts, strokes, stepMs: performance.now() - start, modelMs, fps });
+    scope.postMessage({ type: 'frame', hands, control, casts, strokes, missed, mouth: face.report, stepMs: performance.now() - start, modelMs, fps });
   }
   await reader.cancel().catch(() => undefined);
 }
 
 async function init(base: string, delegate: 'GPU' | 'CPU'): Promise<void> {
+  face = new Face(base);
   const pair = [new Eye(0, base, delegate), new Eye(1, base, delegate)];
   const [first] = await Promise.all(pair.map((e) => e.ready));
   begin(pair);

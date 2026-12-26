@@ -3,7 +3,8 @@ import { OneEuro } from '../../shared/one-euro';
 import { xToMidi, yToLevel } from '../../shared/pitch';
 import { above, snapPitch } from '../../shared/scales';
 import type { Path, SignId } from '../../shared/casts';
-import { Pencil, Push, Snap } from './sigils';
+import type { MouthState } from './mouth';
+import { Pencil, Push, Scribe, Snap, type Verdict } from './sigils';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const FINGERS = [[5, 8], [9, 12], [13, 16], [17, 20]] as const;
@@ -40,7 +41,7 @@ export class ShapeReader {
   /** Biçim değişikliği için onay beklenmiyor. */
   get steady() { return this.pending === null; }
 
-  next(m: Measure, seconds: number): boolean {
+  next(m: Measure, seconds: number, pointing = true): boolean {
     const spread = Math.max(m.others, (m.middle + m.ring) / 2);
     const first = this.t < 0;
     const dt = first ? 1 / 30 : Math.max(1e-3, seconds - this.t);
@@ -49,7 +50,7 @@ export class ShapeReader {
     this.rising = Math.max(rate, this.rising * Math.exp(-dt / 0.12));
 
     const two = m.index > 0.6 && m.middle > 0.6 && m.ring < 0.35 && m.little < 0.4;
-    const one = this.shape === 'point' ? m.index > 0.45 && m.middle < 0.5 && m.ring < 0.5 && m.little < 0.5 : m.index > 0.6 && m.middle < 0.35 && m.ring < 0.35 && m.little < 0.4;
+    const one = !pointing ? false : this.shape === 'point' ? m.index > 0.45 && m.middle < 0.5 && m.ring < 0.5 && m.little < 0.5 : m.index > 0.6 && m.middle < 0.35 && m.ring < 0.35 && m.little < 0.4;
     const closed = m.index < 0.42 && spread < (this.shape === 'fist' ? 0.58 : 0.3);
     const wide = spread > (this.shape === 'fist' ? 0.58 : 0.3);
     const wanted: Shape = two ? 'two' : one ? 'point' : closed ? 'fist' : wide ? 'open' : this.shape;
@@ -83,17 +84,21 @@ export class Performer {
   private chord = 0;
   private lastBurst = -10;
   private t = -1;
+  private scribe = new Scribe();
 
-  next(tracked: TrackedHand[], cfg: PlayConfig, seconds: number, aspect: number): { hands: HandState[]; control: ControlFrame; casts: CastEvent[]; strokes: Strokes } {
+  next(tracked: TrackedHand[], cfg: PlayConfig, seconds: number, aspect: number, mouth: MouthState = { open: false, until: 0 }): { hands: HandState[]; control: ControlFrame; casts: CastEvent[]; strokes: Strokes; missed: SignId | null } {
+    const byMouth = cfg.draw !== 'finger';
+    const writing = byMouth && mouth.open;
+    let missed: SignId | null = null;
     const casts: CastEvent[] = [];
     const strokes: Strokes = {};
-    const cast = (sign: SignId, side: Side, x: number, y: number, size: number, path: Path = []) => casts.push({ sign, side, x: x / aspect, y, size, path: path.map(([u, v]) => [u / aspect, v]) });
-    const drawn = (side: Side, d: ReturnType<Pencil['lift']>) => {
-      if (!d) return;
-      const xs = d.path.map((p) => p[0]); const ys = d.path.map((p) => p[1]);
+    const cast = (sign: SignId, side: Side, x: number, y: number, size: number, paths: Partial<Record<Side, Path>> = {}) => casts.push({ sign, side, x: x / aspect, y, size, paths: Object.fromEntries(Object.entries(paths).map(([k, p]) => [k, p.map(([u, v]) => [u / aspect, v])])) });
+    const place = (sign: SignId, paths: Partial<Record<Side, Path>>) => {
+      const all = Object.values(paths).flat(); const xs = all.map((p) => p[0]); const ys = all.map((p) => p[1]);
       const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-      cast(d.sign, side, (x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, d.path);
+      cast(sign, paths.right ? 'right' : 'left', (x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, paths);
     };
+    const drawn = (side: Side, d: ReturnType<Pencil['lift']>) => { if (d) place(d.sign, { [side]: d.path }); };
     const dt = this.t < 0 ? 0 : Math.min(0.2, seconds - this.t);
     this.t = seconds;
     const states = {} as Partial<Record<Side, HandState>>;
@@ -112,12 +117,21 @@ export class Performer {
       const px = h.palm.x * aspect; const py = h.palm.y;
       if (at > mem.at) { // Parmak biçimi yalnızca modelin yeni sonucunda okunur; taşınan kare ikinci bir kanıt değildir.
         const m = (mem.m = measure(h.landmarks, aspect));
-        changed = mem.reader.next(m, at);
-        if (mem.snap.next(m.touch, m.middleReach, m.gap, m.index, at)) cast('flick', side, h.landmarks[12]!.x * aspect, h.landmarks[12]!.y, m.size);
-        if (mem.push.next(mem.reader.shape === 'open' && m.others > 0.6 && m.pinch < 0.3, m.size, px, py, at)) cast('push', side, px, py, m.size);
+        changed = mem.reader.next(m, at, !byMouth);
+        const quick = mem.snap.next(m.touch, m.middleReach, m.gap, m.index, at); const pushed = mem.push.next(mem.reader.shape === 'open' && m.others > 0.6 && m.pinch < 0.3, m.size, px, py, at);
+        if (!writing && quick) cast('flick', side, h.landmarks[12]!.x * aspect, h.landmarks[12]!.y, m.size);
+        if (!writing && pushed) cast('push', side, px, py, m.size);
         mem.at = at;
       }
       const m = mem.m;
+      if (writing) {
+        // Ağız açık: elin biçimine bakılmaz, her hareket çizgidir. O sırada nota çalmaz, büyü avuca çekilir.
+        const tip = h.landmarks[8]!;
+        this.scribe.write(side, [tip.x * aspect, tip.y], [px, py], m.index > 0.45, m.size, seconds);
+        states[side] = { ...h, shape: 'point', open: mem.reader.open, pinch: 0, tilt: 0 };
+        mem.openedAt = -10;
+        continue;
+      }
       if (mem.reader.shape === 'point') {
         const tip = h.landmarks[8]!;
         drawn(side, mem.pencil.move(tip.x * aspect, tip.y, seconds, m.size));
@@ -131,6 +145,9 @@ export class Performer {
       }
       states[side] = { ...h, shape: mem.reader.shape, open: mem.reader.open, pinch: mem.reader.shape === 'open' ? m.pinch : 0, tilt: m.tilt };
     }
+    const verdict: Verdict | null = writing ? this.scribe.pause(seconds) : this.scribe.empty ? null : this.scribe.finish(mouth.until);
+    if (verdict) { missed = verdict.missed; for (const c of verdict.casts) place(c.sign, c.paths); }
+    if (writing) for (const side of ['left', 'right'] as const) { const p = this.scribe.path(side); if (p.length > 1) strokes[side] = p.map(([x, y]) => [x / aspect, y]); }
     const { left, right } = states;
 
     const locked = left?.shape === 'fist' || left?.shape === 'point';
@@ -169,6 +186,6 @@ export class Performer {
       chord: this.chord, chordNotes: [above(this.midi, 2, cfg.root, cfg.scale), above(this.midi, 4, cfg.root, cfg.scale)],
       burst, locked,
     };
-    return { hands: Object.values(states), control, casts, strokes };
+    return { hands: Object.values(states), control, casts, strokes, missed };
   }
 }

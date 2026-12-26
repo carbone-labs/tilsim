@@ -161,7 +161,7 @@ $('#level-rail .ticks').replaceChildren(...Array.from({ length: 21 }, (_, i) => 
 /* ---- Çizim döngüsü ---- */
 const el = {
   note: $('#note'), octave: $('#octave'), detail: $('#detail'), hint: $('#hint'), status: $('#status'), readout: $('#readout'),
-  pitch: $('#pitch-line'), needle: $('#ruler .needle'), pointer: $('#level-rail .pointer'), gLeft: $('#g-left'), gRight: $('#g-right'), take: $('#take'),
+  pitch: $('#pitch-line'), needle: $('#ruler .needle'), pointer: $('#level-rail .pointer'), gLeft: $('#g-left'), gRight: $('#g-right'), gMouth: $('#g-mouth'), lip: $('#lip i'), take: $('#take'),
   bar: $('#meter i'), hold: $('#meter b'),
 };
 const text = (node: HTMLElement, s: string) => { if (node.textContent !== s) node.textContent = s; };
@@ -195,9 +195,9 @@ function paintOutput() {
 
 function gestureName(h: HandState | undefined, locked: boolean, hold: boolean): string {
   if (!h) return t(hold ? 'held' : 'gNone');
+  if (h.shape === 'point') return t('gPoint');
   if (h.shape === 'fist') return t(locked ? 'gLocked' : 'gFist');
   if (h.shape === 'two') return t('gTwo');
-  if (h.shape === 'point') return t('gPoint');
   if (h.pinch > 0.35) return t('gPinch');
   return t(h.tilt > 0.15 && h.side === 'right' ? 'gTilt' : 'gOpen');
 }
@@ -234,7 +234,10 @@ function frame(now: number) {
   text(el.gRight, live ? gestureName(right, false, c?.hold != null) : '');
   const shown = now < announceUntil;
   el.hint.classList.toggle('cast', shown);
-  text(el.hint, problem ? '' : shown ? announced : !trackerReady || stage.warming ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
+  const mouth = live ? latest?.mouth : null;
+  text(el.gMouth, !mouth ? '' : t(!mouth.seen && !mouth.open ? 'gNone' : mouth.open ? 'mouthOpen' : 'mouthClosed'));
+  if (settings.panels) { el.lip.style.transform = `scaleX(${Math.min(1, (mouth?.amount ?? 0) / 0.7)})`; el.lip.classList.toggle('on', !!mouth?.open); }
+  text(el.hint, problem ? '' : shown ? announced : mouth?.open ? t('writing') : !trackerReady || stage.warming ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
   text(el.status, latest && live ? `${latest.fps.toFixed(0)} ${t('frames')}   ${latest.stepMs.toFixed(0)} ${t('perFrame')}   ${latest.modelMs.toFixed(0)} ${t('perModel')}` : '');
   if (audio?.recording) {
     const seconds = (now - audio.startedAt) / 1000;
@@ -245,8 +248,8 @@ function frame(now: number) {
 
 /* ---- Denetimler ---- */
 function sendConfig() {
-  const { lowMidi, octaves, swap, root, scale, snap } = settings;
-  command({ type: 'config', config: { lowMidi, octaves, swap, root, scale, snap } });
+  const { lowMidi, octaves, swap, root, scale, snap, draw, mouth } = settings;
+  command({ type: 'config', config: { lowMidi, octaves, swap, root, scale, snap, draw, mouth } });
 }
 let autoQuality: Quality = 'medium';
 let slowness = 16;
@@ -342,7 +345,7 @@ function buildSigns() {
     test.title = `${t('tryIt')}: ${t(sign)}`;
     test.setAttribute('aria-label', test.title);
     test.append(signIcon(sign));
-    test.addEventListener('click', () => conjure({ sign, side: 'right', x: 0.5, y: 0.45, size: 0.17, path: [] }));
+    test.addEventListener('click', () => conjure({ sign, side: 'right', x: 0.5, y: 0.45, size: 0.17, paths: {} }));
     const name = document.createElement('span');
     name.textContent = t(sign);
     const pick = document.createElement('select');
@@ -369,6 +372,7 @@ function pickTab(signs: boolean) {
   $('#tab-spells').setAttribute('aria-selected', String(!signs));
   $('#tab-signs').setAttribute('aria-selected', String(signs));
 }
+function paintDraw() { $('#mouth-row').hidden = $('#g-mouth').hidden = $('#g-mouth-name').hidden = settings.draw === 'finger'; }
 let announced = '';
 let announceUntil = 0;
 /** Bir işaret tanındı: bağlı etki hem görüntüde hem seste başlar. */
@@ -381,6 +385,7 @@ function conjure(c: CastEvent) {
   announced = t(id);
   announceUntil = performance.now() + 1400;
 }
+function miss(near: SignId) { announced = `${t('missed')} ${t(near)}`; announceUntil = performance.now() + 1800; }
 function burst() { stage.burst(); audio?.burst(); }
 
 let note: Key | null = null;
@@ -415,6 +420,8 @@ function applyLanguage() {
   soundList($('#sounds'), t, settings.instrument, pickSound);
   buildSpells();
   buildSigns();
+  fill($('#draw'), (['mouth', 'finger'] as const).map((k) => ({ value: k, label: t(k === 'mouth' ? 'byMouth' : 'byFinger') })), settings.draw);
+  paintDraw();
   applyScale();
   paintTransport();
   togglePanels(settings.panels);
@@ -444,6 +451,8 @@ bind<HTMLSelectElement>('#low', (e) => { settings.lowMidi = Number(e.value); sen
 bind<HTMLSelectElement>('#octaves', (e) => { settings.octaves = Number(e.value); sendConfig(); paintScales(); });
 bind<HTMLInputElement>('#swap', (e) => { settings.swap = e.checked; sendConfig(); });
 bind<HTMLInputElement>('#fader', (e) => { settings.master = Number(e.value); audio?.setParams(settings); });
+bind<HTMLSelectElement>('#draw', (e) => { settings.draw = e.value as typeof settings.draw; sendConfig(); paintDraw(); });
+bind<HTMLInputElement>('#mouth', (e) => { settings.mouth = Number(e.value); sendConfig(); });
 bind<HTMLSelectElement>('#scale', (e) => { settings.scale = e.value as ScaleId; applyScale(); });
 bind<HTMLSelectElement>('#quality', (e) => { settings.quality = e.value as QualityChoice; applySpell(); });
 bind<HTMLSelectElement>('#lang', (e) => { settings.lang = e.value as Lang; applyLanguage(); });
@@ -473,7 +482,7 @@ addEventListener('keydown', (e) => {
 
 /* ---- Başlangıç ---- */
 worker.onmessage = ({ data }: MessageEvent<TrackerEvent>) => {
-  if (data.type === 'frame') { if (live) { latest = data; stage.setHands(data.hands, performance.now() / 1000); stage.setStrokes(data.strokes); data.casts.forEach(conjure); if (data.control.burst) stage.burst(); } }
+  if (data.type === 'frame') { if (live) { latest = data; stage.setHands(data.hands, performance.now() / 1000); stage.setStrokes(data.strokes); data.casts.forEach(conjure); if (data.missed) miss(data.missed); if (data.control.burst) stage.burst(); } }
   else if (data.type === 'ready') { trackerReady = true; document.body.dataset.delegate = data.delegate; }
   else { console.error('takip:', data.message); fail('tracker'); }
 };
@@ -484,6 +493,7 @@ async function boot() {
   $<HTMLSelectElement>('#naming').value = settings.naming;
   $<HTMLSelectElement>('#octaves').value = String(settings.octaves);
   $<HTMLInputElement>('#swap').checked = settings.swap;
+  $<HTMLInputElement>('#mouth').value = String(settings.mouth);
   $<HTMLInputElement>('#fader').value = String(settings.master);
   applyLanguage();
   applySpell();

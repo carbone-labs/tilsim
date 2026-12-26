@@ -26,6 +26,10 @@
       </section>
       <section id="spell">
         <div class="tabs" role="tablist"><button id="tab-spells" type="button" role="tab" aria-selected="true" data-t="spells"></button><button id="tab-signs" type="button" role="tab" aria-selected="false" data-t="signs"></button></div>
+        <div id="draw-box">
+          <label><span data-t="drawing"></span><select id="draw"></select></label>
+          <div id="mouth-row"><span data-t="mouthLimit"></span><div id="lip"><i></i><input id="mouth" type="range" min="0" max="0.7" step="0.01" data-label="mouthLimit" /></div></div>
+        </div>
         <div id="signs"></div>
         <div class="spell-head"><span data-t="spells"></span><span data-t="left"></span><span data-t="right"></span><kbd>Q</kbd><kbd>W</kbd></div>
         <div id="spells"></div>
@@ -38,7 +42,7 @@
       <div id="level-rail" aria-hidden="true"><div class="ticks"></div><div class="pointer"></div></div>
       <div id="pitch-line"></div>
       <div id="readout"><span id="note"></span><span id="octave"></span><span id="detail"></span></div>
-      <dl id="gestures"><dt data-t="leftHand"></dt><dd id="g-left"></dd><dt data-t="rightHand"></dt><dd id="g-right"></dd></dl>
+      <dl id="gestures"><dt data-t="leftHand"></dt><dd id="g-left"></dd><dt data-t="rightHand"></dt><dd id="g-right"></dd><dt id="g-mouth-name" data-t="mouthName"></dt><dd id="g-mouth"></dd></dl>
       <p id="hint"></p>
       <div id="blocked" hidden>
         <h2></h2>

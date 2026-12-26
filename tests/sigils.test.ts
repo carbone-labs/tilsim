@@ -17,9 +17,9 @@ describe('çizilen işaretler', () => {
   for (const sign of DRAWN) it(`${sign}: titrek çizimlerin en az %90'ı tanınır`, () => {
     const r = random(7); let ok = 0; const wrong: Record<string, number> = {};
     for (let i = 0; i < 40; i++) {
-      const closed = sign === 'circle' || sign === 'triangle' || sign === 'infinity';
+      const closed = !['zigzag', 'spiral', 'wave', 'vee'].includes(sign);
       const p = trace(sign, { start: closed || sign === 'spiral' ? r() : 0, turn: closed ? 0.92 + r() * 0.18 : 1, reverse: r() < 0.5, flip: r() < 0.5 });
-      const got = recognize(shaky(p, r))?.sign ?? 'yok';
+      const q = recognize(shaky(p, r)); const got = q?.sure ? q.sign : 'yok';
       if (got === sign) ok++; else wrong[got] = (wrong[got] ?? 0) + 1;
     }
     expect(ok, JSON.stringify(wrong)).toBeGreaterThanOrEqual(36);
@@ -28,13 +28,13 @@ describe('çizilen işaretler', () => {
     const r = random(3); const at = (f: (k: number) => [number, number]): Path => Array.from({ length: 50 }, (_, i) => f(i / 49));
     const shapes: Path[] = [
       at((k) => [k, 0.1 * k]), at((k) => [k * 0.2, k]), at((k) => [Math.cos(k * 3), Math.sin(k * 3)]), at((k) => (k < 0.5 ? [0, k * 2] : [k * 2 - 1, 1])),
-      at((k) => [k < 0.5 ? k * 2 : 2 - k * 2, 0.02 * k]), at((k) => (k < 0.5 ? [k * 2, k * 3] : [k * 2, 3 - k * 3])),
+      at((k) => [k < 0.5 ? k * 2 : 2 - k * 2, 0.02 * k]),
     ];
-    expect(shapes.map((s) => recognize(shaky(s, r, 0.02))?.sign ?? null)).toEqual(shapes.map(() => null));
+    expect(shapes.map((s) => { const q = recognize(shaky(s, r, 0.02)); return q?.sure ? q.sign : null; })).toEqual(shapes.map(() => null));
   });
 });
 
-const cfg: PlayConfig = { lowMidi: 48, octaves: 3, swap: false, root: 0, scale: 'chromatic', snap: 0 };
+const cfg: PlayConfig = { lowMidi: 48, octaves: 3, swap: false, root: 0, scale: 'chromatic', snap: 0, draw: 'finger' };
 class Player {
   p = new Performer(); t = 0; casts: CastEvent[] = [];
   /** every: modelin kaç karede bir sonuç verdiği. Ara karelerde parmaklar eski sonuçtan gelir. */
@@ -94,4 +94,41 @@ describe('şıklatma ve itme', () => {
     const grow = (frames: number) => { const k = new Player(2); k.many(10, pose('right', { size: 0.18 })); for (let i = 1; i <= frames; i++) k.step(pose('right', { size: 0.18 + (0.14 * i) / frames })); k.many(10, pose('right', { size: 0.32 })); return k.casts.map((c) => c.sign); };
     expect(grow(6)).toEqual(['push']); expect(grow(45)).toEqual([]);
   });
+});
+import { Mouth } from '../src/renderer/tracking/mouth';
+describe('ağız açıkken iki elle çizim', () => {
+  const byMouth: PlayConfig = { ...cfg, draw: 'mouth' };
+  const OPEN = [1, 1, 1, 1] as typeof FIST;
+  /** Verilen yolları iki elle aynı anda çizer; ağız çizim boyunca açıktır. */
+  const perform = (left: Path | null, right: Path | null, o: { fingers?: typeof FIST; close?: boolean; pauseAt?: number; every?: number } = {}) => {
+    const p = new Performer(); let t = 0; const casts: CastEvent[] = []; let missed: SignId | null = null; let on = false;
+    const hands = (k: number, f: typeof FIST) => ([['left', left], ['right', right]] as const).flatMap(([side, path]) => { if (!path) return []; const [x, y] = path[Math.min(path.length - 1, Math.floor(k * path.length))]!; return [pose(side, { x: (side === 'left' ? 0.3 : 0.7) + (x * 0.2) / ASPECT, y: 0.55 + y * 0.2, fingers: f })]; });
+    const step = (k: number, open: boolean) => { t += 1 / 30; const r = p.next(hands(k, o.fingers ?? OPEN), byMouth, t, ASPECT, { open, until: t }); casts.push(...r.casts); missed ??= r.missed; if (open) on ||= r.control.on; return r; };
+    for (let i = 0; i < 5; i++) step(0, false);
+    for (let i = 0; i < 55; i++) { step(i / 55, true); if (o.pauseAt === i) for (let j = 0; j < 18; j++) step(i / 55, true); }
+    let r = step(1, true); for (let i = 0; i < 3; i++) r = step(1, o.close === false); if (o.close === false) for (let i = 0; i < 40; i++) r = step(1, true);
+    return { signs: casts.map((c) => c.sign), casts, missed, on, r };
+  };
+  const shift = (p: Path, x: number): Path => p.map(([u, v]) => [u + x, v]);
+  for (const sign of DRAWN) it(`${sign}: açık elle de yumrukla da okunur`, () => { for (const fingers of [OPEN, FIST]) expect(perform(trace(sign), null, { fingers }).signs).toEqual([sign]); });
+  it('köşede yarım saniye duraksamak çizimi bölmez', () => { expect(perform(trace('triangle'), null, { pauseAt: 18 }).signs).toEqual(['triangle']); });
+  it('iki el iki ayrı işaret çizebilir', () => { expect(perform(trace('triangle'), trace('spiral')).signs.sort()).toEqual(['spiral', 'triangle']); });
+  it('iki elin aynı işareti tek ve büyük etkidir', () => { const r = perform(trace('circle'), trace('circle')); expect(r.signs).toEqual(['circle']); expect(r.casts[0]!.size).toBeGreaterThan(0.3); });
+  it('iki el bir çemberin ve kalbin iki yarısını çizebilir', () => {
+    const gap = (0.4 * ASPECT) / 0.2 / 2; // Eller kadrajda ayrı yerlerden başlar; yarılar ortada buluşur.
+    for (const sign of ['circle', 'heart'] as const) { const p = trace(sign); expect(perform(shift([...p.slice(32)].reverse(), gap), shift(p.slice(0, 32), -gap), { fingers: FIST }).signs, sign).toEqual([sign]); }
+  });
+  it('çizerken nota çalmaz, duran eller hiçbir şey başlatmaz', () => {
+    expect(perform(null, trace('wave')).on).toBe(false);
+    const r = perform([[0, 0]], [[0, 0]]); expect(r.signs).toEqual([]); expect(r.missed).toBeNull();
+  });
+  it('ağız açık kalsa da el durunca kesin okunan işaret bir kez başlar', () => { expect(perform(trace('zigzag'), null, { close: false }).signs).toEqual(['zigzag']); });
+  it('karalama etki başlatmaz, en yakını söylenir', () => { const r = random(5); const mess: Path = Array.from({ length: 60 }, (_, i) => [Math.sin(i * 1.7) * r(), Math.cos(i * 2.9) * r()]); const k = perform(mess, null); expect(k.signs).toEqual([]); expect(k.missed).not.toBeNull(); });
+  it('ağız kapalıyken tek parmak çizmez', () => { const p = new Performer(); let n = 0; for (let i = 0; i < 60; i++) { const [x, y] = trace('circle')[i]!; const r = p.next([pose('left', { x: 0.4 + x * 0.1, y: 0.5 + y * 0.2, fingers: POINT })], byMouth, i / 30, ASPECT); n += r.casts.length + (r.strokes.left ? 1 : 0); } expect(n).toBe(0); });
+});
+it('ağız: tek hatalı ölçüm kapatmaz, konuşma çizimi başlatmaz, yüz kısa süre kaybolabilir', () => {
+  const m = new Mouth(); let t = 0; const go = (...v: (number | null)[]) => { for (const a of v) m.next(a, (t += 0.08), 0.28); return m.open; };
+  expect(go(0.02, 0.1, 0.2, 0.15, 0.05)).toBe(false); expect(go(0.5)).toBe(true); expect(go(0.05, 0.5)).toBe(true); expect(go(0.24, 0.22)).toBe(true);
+  expect(go(null, null, null, null)).toBe(true); expect(go(0.4)).toBe(true); const at = t + 0.08; expect(go(0.05, 0.04)).toBe(false); expect(m.until).toBeCloseTo(at);
+  go(0.6); expect(go(...Array(18).fill(null) as null[])).toBe(false);
 });
