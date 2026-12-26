@@ -1,7 +1,9 @@
-import type { ControlFrame, HandState, PlayConfig, Point, Shape, Side, TrackedHand } from '../../shared/types';
+import type { CastEvent, ControlFrame, HandState, PlayConfig, Point, Shape, Side, Strokes, TrackedHand } from '../../shared/types';
 import { OneEuro } from '../../shared/one-euro';
 import { xToMidi, yToLevel } from '../../shared/pitch';
 import { above, snapPitch } from '../../shared/scales';
+import type { Path, SignId } from '../../shared/casts';
+import { Pencil, Push, Snap } from './sigils';
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const FINGERS = [[5, 8], [9, 12], [13, 16], [17, 20]] as const;
@@ -20,11 +22,11 @@ export function measure(lm: Point[], aspect: number) {
   const pinch = clamp01((0.62 - d(4, 8) / size) / 0.4) * clamp01((others - 0.35) / 0.3);
   const w = lm[0]!; const m = lm[9]!;
   const angle = Math.abs(Math.atan2((m.x - w.x) * aspect, w.y - m.y));
-  return { index, middle, ring, little, others, pinch, tilt: clamp01((angle - 0.28) / 0.6), size };
+  return { index, middle, ring, little, others, pinch, tilt: clamp01((angle - 0.28) / 0.6), size, touch: d(4, 12) / size, gap: d(4, 8) / size, middleReach: d(0, 12) / Math.max(1e-4, d(0, 9)) };
 }
 type Measure = ReturnType<typeof measure>;
 
-/** Öncelik: yumruk, sonra iki parmak, sonra açık el. Eşikler açılırken ve kapanırken farklıdır. */
+/** Öncelik: iki parmak, tek işaret parmağı, yumruk, açık el. Eşikler açılırken ve kapanırken farklıdır. */
 export class ShapeReader {
   shape: Shape = 'fist';
   open = 0;
@@ -35,6 +37,9 @@ export class ShapeReader {
   private t = -1;
   private rising = 0;
 
+  /** Biçim değişikliği için onay beklenmiyor. */
+  get steady() { return this.pending === null; }
+
   next(m: Measure, seconds: number): boolean {
     const spread = Math.max(m.others, (m.middle + m.ring) / 2);
     const first = this.t < 0;
@@ -44,9 +49,10 @@ export class ShapeReader {
     this.rising = Math.max(rate, this.rising * Math.exp(-dt / 0.12));
 
     const two = m.index > 0.6 && m.middle > 0.6 && m.ring < 0.35 && m.little < 0.4;
+    const one = this.shape === 'point' ? m.index > 0.45 && m.middle < 0.5 && m.ring < 0.5 && m.little < 0.5 : m.index > 0.6 && m.middle < 0.35 && m.ring < 0.35 && m.little < 0.4;
     const closed = m.index < 0.42 && spread < (this.shape === 'fist' ? 0.58 : 0.3);
     const wide = spread > (this.shape === 'fist' ? 0.58 : 0.3);
-    const wanted: Shape = two ? 'two' : closed ? 'fist' : wide ? 'open' : this.shape;
+    const wanted: Shape = two ? 'two' : one ? 'point' : closed ? 'fist' : wide ? 'open' : this.shape;
     // Gerçek kapanış ara değerlerden geçer, hatalı kare uçtan uca sıçrar. Sıçrayan kare bir onay daha bekler.
     const gradual = Math.abs(spread - this.previous) < 0.75 && this.previous < 0.85;
     let changed = false;
@@ -63,7 +69,7 @@ export class ShapeReader {
   }
 }
 
-interface Hand { reader: ShapeReader; seen: number; openedAt: number; hard: boolean }
+interface Hand { reader: ShapeReader; seen: number; openedAt: number; hard: boolean; at: number; m: Measure; pencil: Pencil; snap: Snap; push: Push; shapeAt: number }
 
 /** Klasik mod: sağ el nota, sol el ses yüksekliği. */
 export class Performer {
@@ -78,7 +84,16 @@ export class Performer {
   private lastBurst = -10;
   private t = -1;
 
-  next(tracked: TrackedHand[], cfg: PlayConfig, seconds: number, aspect: number): { hands: HandState[]; control: ControlFrame } {
+  next(tracked: TrackedHand[], cfg: PlayConfig, seconds: number, aspect: number): { hands: HandState[]; control: ControlFrame; casts: CastEvent[]; strokes: Strokes } {
+    const casts: CastEvent[] = [];
+    const strokes: Strokes = {};
+    const cast = (sign: SignId, side: Side, x: number, y: number, size: number, path: Path = []) => casts.push({ sign, side, x: x / aspect, y, size, path: path.map(([u, v]) => [u / aspect, v]) });
+    const drawn = (side: Side, d: ReturnType<Pencil['lift']>) => {
+      if (!d) return;
+      const xs = d.path.map((p) => p[0]); const ys = d.path.map((p) => p[1]);
+      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+      cast(d.sign, side, (x0 + x1) / 2, (y0 + y1) / 2, Math.max(x1 - x0, y1 - y0) / 2, d.path);
+    };
     const dt = this.t < 0 ? 0 : Math.min(0.2, seconds - this.t);
     this.t = seconds;
     const states = {} as Partial<Record<Side, HandState>>;
@@ -89,10 +104,26 @@ export class Performer {
         if (known && seconds - known.seen > 0.25) delete this.hands[side];
         continue;
       }
-      const m = measure(h.landmarks, aspect);
-      const mem = (this.hands[side] ??= { reader: new ShapeReader(), seen: seconds, openedAt: -10, hard: false });
+      const at = h.at ?? seconds;
+      const mem = (this.hands[side] ??= { reader: new ShapeReader(), seen: seconds, openedAt: -10, hard: false, at: -1, m: measure(h.landmarks, aspect), pencil: new Pencil(), snap: new Snap(), push: new Push(), shapeAt: at });
       mem.seen = seconds;
-      const changed = mem.reader.next(m, seconds);
+      const before = mem.reader.shape;
+      let changed = false;
+      const px = h.palm.x * aspect; const py = h.palm.y;
+      if (at > mem.at) { // Parmak biçimi yalnızca modelin yeni sonucunda okunur; taşınan kare ikinci bir kanıt değildir.
+        const m = (mem.m = measure(h.landmarks, aspect));
+        changed = mem.reader.next(m, at);
+        if (mem.snap.next(m.touch, m.middleReach, m.gap, m.index, at)) cast('flick', side, h.landmarks[12]!.x * aspect, h.landmarks[12]!.y, m.size);
+        if (mem.push.next(mem.reader.shape === 'open' && m.others > 0.6 && m.pinch < 0.3, m.size, px, py, at)) cast('push', side, px, py, m.size);
+        mem.at = at;
+      }
+      const m = mem.m;
+      if (mem.reader.shape === 'point') {
+        const tip = h.landmarks[8]!;
+        drawn(side, mem.pencil.move(tip.x * aspect, tip.y, seconds, m.size));
+        if (mem.pencil.path.length > 1) strokes[side] = mem.pencil.path.map(([x, y]) => [x / aspect, y]);
+      } else if (before === 'point') drawn(side, mem.pencil.lift(mem.shapeAt, m.size));
+      if (mem.reader.steady) mem.shapeAt = mem.at;
       if (changed && mem.reader.shape === 'open') {
         mem.openedAt = seconds;
         mem.hard = mem.reader.speed > 3.2;
@@ -102,14 +133,14 @@ export class Performer {
     }
     const { left, right } = states;
 
-    const locked = left?.shape === 'fist';
+    const locked = left?.shape === 'fist' || left?.shape === 'point';
     if (left && !locked) this.level = yToLevel(this.volume.next(left.palm.y, seconds));
     else this.volume.reset();
 
     if (right && right.shape !== 'fist') {
       const raw = xToMidi(this.pitch.next(right.palm.x, seconds), cfg);
       const midi = snapPitch(raw, cfg.root, cfg.scale, cfg.snap);
-      if (right.shape === 'two') this.hold ??= this.midi = midi;
+      if (right.shape === 'point') { /* Çizen el nota çalmaz, perde yerinde bekler. */ } else if (right.shape === 'two') this.hold ??= this.midi = midi;
       else this.midi = midi;
     } else {
       this.pitch.reset(); // Kapalı elle taşınırken aradaki notalar birikmesin.
@@ -138,6 +169,6 @@ export class Performer {
       chord: this.chord, chordNotes: [above(this.midi, 2, cfg.root, cfg.scale), above(this.midi, 4, cfg.root, cfg.scale)],
       burst, locked,
     };
-    return { hands: Object.values(states), control };
+    return { hands: Object.values(states), control, casts, strokes };
   }
 }

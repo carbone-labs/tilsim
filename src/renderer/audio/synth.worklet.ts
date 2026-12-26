@@ -1,5 +1,8 @@
 import { patchOf, type SoundParams } from '../../shared/instruments';
 import type { ControlFrame, MeterFrame } from '../../shared/types';
+import type { CastId } from '../../shared/casts';
+import { midiToHz } from '../../shared/pitch';
+import { CastVoice } from './casts';
 import { Effects, Impact, Limiter } from './effects';
 import { Voice } from './voice';
 
@@ -8,7 +11,7 @@ declare const currentTime: number;
 declare function registerProcessor(name: string, ctor: unknown): void;
 declare class AudioWorkletProcessor { readonly port: MessagePort }
 
-export type SynthCommand = { type: 'connect'; port: MessagePort } | { type: 'params'; params: SoundParams } | { type: 'record'; on: boolean } | { type: 'burst' };
+export type SynthCommand = { type: 'connect'; port: MessagePort } | { type: 'params'; params: SoundParams } | { type: 'record'; on: boolean } | { type: 'burst' } | { type: 'cast'; id: CastId };
 export type SynthEvent = MeterFrame | { type: 'audio'; samples: Int16Array; last: boolean };
 
 const SCOPE = 512;
@@ -23,6 +26,7 @@ class Synth extends AudioWorkletProcessor {
   private chord = [new Voice(sampleRate, patchOf('pad')), new Voice(sampleRate, patchOf('pad'))];
   private effects = new Effects(sampleRate);
   private impact = new Impact(sampleRate);
+  private casts = [new CastVoice(sampleRate), new CastVoice(sampleRate)];
   private limiter = new Limiter(sampleRate);
   private scope = new Float32Array(SCOPE);
   private scopePos = 0;
@@ -47,6 +51,7 @@ class Synth extends AudioWorkletProcessor {
       } else if (data.type === 'record') {
         if (data.on) { this.tape = new Int16Array(RECORD_CHUNK); this.tapePos = 0; } else this.flush(true);
       } else if (data.type === 'burst') this.impact.fire();
+      else if (data.type === 'cast') this.casts.reduce((a, b) => (b.left < a.left ? b : a)).fire(data.id, midiToHz(this.c?.midi ?? 57));
       else data.port.onmessage = ({ data: c }: MessageEvent<ControlFrame>) => { this.heard = currentTime; this.apply(c); };
     };
   }
@@ -78,6 +83,7 @@ class Synth extends AudioWorkletProcessor {
     this.held.render(left, right, n, 0, 0);
     for (const v of this.chord) v.render(left, right, n, 0, 0);
     this.impact.render(left, right, n);
+    for (const v of this.casts) v.render(left, right, n);
     this.effects.process(left, right, n, p, this.c?.pinch ?? 0);
     const target = p.master ** 2 * 1.5;
     for (let i = 0; i < n; i++) {

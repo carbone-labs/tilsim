@@ -1,3 +1,4 @@
+import type { CastId } from '../../shared/casts';
 import type { SoundParams } from '../../shared/instruments';
 import type { MeterFrame } from '../../shared/types';
 import type { SynthCommand, SynthEvent } from './synth.worklet';
@@ -37,6 +38,7 @@ export class AudioEngine {
   private send(c: SynthCommand, transfer: Transferable[] = []) { this.node.port.postMessage(c, transfer); }
   connect(port: MessagePort) { this.send({ type: 'connect', port }, [port]); }
   setParams(params: SoundParams) { this.send({ type: 'params', params: { ...params } }); }
+  cast(id: CastId) { this.send({ type: 'cast', id }); }
   burst() { this.send({ type: 'burst' }); }
   async setOutput(id: string) { await (this.ctx as AudioContext & { setSinkId(id: string): Promise<void> }).setSinkId(id); }
 

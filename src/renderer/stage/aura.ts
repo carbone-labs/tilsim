@@ -104,8 +104,8 @@ export class Aura {
     this.kick *= Math.exp(-dt / 0.35);
     if (t) {
       // Takip kareleri seyrek gelir: elin hızı kısa süre ileri taşınır.
-      const ahead = Math.min(0.11, now - this.heard + 0.03);
-      const k = 1 - Math.exp(-dt * 20);
+      const ahead = Math.min(0.07, now - this.heard + 0.02);
+      const k = 1 - Math.exp(-dt * 34);
       const before: V2 = [...this.center];
       for (const i of [0, 1] as const) this.center[i] += k * (t.center[i] + this.targetVelocity[i] * ahead - this.center[i]);
       this.velocity = [(this.center[0] - before[0]) / Math.max(dt, 1e-3), (this.center[1] - before[1]) / Math.max(dt, 1e-3)];
@@ -162,5 +162,5 @@ export class Aura {
 
 export function toInput(hand: HandState, project: (p: Point) => V3): { input: AuraInput; points: V3[] } {
   const points = hand.landmarks.map(project);
-  return { points, input: { ...palmPlane(points, hand.side), pinch: hand.pinch, closed: hand.shape === 'fist' } };
+  return { points, input: { ...palmPlane(points, hand.side), pinch: hand.pinch, closed: hand.shape === 'fist' || hand.shape === 'point' } };
 }

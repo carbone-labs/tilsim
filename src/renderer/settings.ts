@@ -1,4 +1,5 @@
 import { PATCHES, type SoundParams } from '../shared/instruments';
+import { CAST_CHOICES, type CastMap, DEFAULT_CASTS, SIGNS } from '../shared/casts';
 import { SCALES } from '../shared/scales';
 import { SPELL_CHOICES, type SpellChoice } from '../shared/spells';
 import type { ScaleId } from '../shared/types';
@@ -11,11 +12,13 @@ export type QualityChoice = Quality | 'auto';
 export interface Settings extends SoundParams {
   cameraId: string; outputId: string; lowMidi: number; octaves: number; swap: boolean; lang: Lang; naming: 'letters' | 'solfege'; panels: boolean;
   root: number; scale: ScaleId; snap: number;
+  casts: CastMap;
   spellLeft: SpellChoice; spellRight: SpellChoice; spellPower: number; spellSize: number; sparks: number; light: number; quality: QualityChoice;
 }
 export const DEFAULTS: Settings = {
   cameraId: '', outputId: '', lowMidi: 48, octaves: 2, swap: false, lang: 'tr', naming: 'solfege', panels: true,
   root: 9, scale: 'minor', snap: 0.55,
+  casts: DEFAULT_CASTS,
   spellLeft: 'bound', spellRight: 'bound', spellPower: 0.6, spellSize: 0.5, sparks: 0.55, light: 0.55, quality: 'auto',
   instrument: 'theremin', cutoff: 1, resonance: 0.15, drive: 0, chorus: 0.2, delayTime: 0.38, delayFeedback: 0.35, delayMix: 0.18, reverbSize: 0.6, reverbMix: 0.32, vibrato: 0.6, master: 0.7,
 };
@@ -34,6 +37,7 @@ export function parseSettings(json: string | null): Settings {
   try { saved = JSON.parse(json ?? '{}') as Record<string, unknown> | null; } catch { /* varsayılanlar */ }
   for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) {
     let v = saved?.[k];
+    if (k === 'casts') { const m = (v && typeof v === 'object' ? v : {}) as Partial<CastMap>; out.casts = Object.fromEntries(SIGNS.map((s) => [s, CAST_CHOICES.includes(m[s]!) ? m[s] : DEFAULT_CASTS[s]])) as CastMap; continue; }
     if (typeof v !== typeof DEFAULTS[k] || (CHOICES[k] && !CHOICES[k].includes(v as string))) continue;
     if (typeof v === 'number') {
       const [min, max] = limitsOf(k as NumberKey);

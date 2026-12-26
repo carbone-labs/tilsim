@@ -25,7 +25,9 @@
         <div id="sounds" role="radiogroup"></div>
       </section>
       <section id="spell">
-        <div class="spell-head"><h2 data-t="spells"></h2><span data-t="left"></span><span data-t="right"></span><kbd>Q</kbd><kbd>W</kbd></div>
+        <div class="tabs" role="tablist"><button id="tab-spells" type="button" role="tab" aria-selected="true" data-t="spells"></button><button id="tab-signs" type="button" role="tab" aria-selected="false" data-t="signs"></button></div>
+        <div id="signs"></div>
+        <div class="spell-head"><span data-t="spells"></span><span data-t="left"></span><span data-t="right"></span><kbd>Q</kbd><kbd>W</kbd></div>
         <div id="spells"></div>
         <div class="knobs" data-knobs="spellPower spellSize sparks light"></div>
         <button id="burst" type="button"><span data-t="burst"></span><kbd data-t="space"></kbd></button>

@@ -8,8 +8,9 @@ import '@fontsource/grenze/latin-ext-400.css';
 import './ui/style.css';
 import { PATCHES } from '../shared/instruments';
 import { BOUND, nextChoice, resolveSpell, SPELL_CHOICES, type SpellChoice } from '../shared/spells';
+import { CAST_CHOICES, type CastChoice, SIGNS, type SignId, trace } from '../shared/casts';
 import { inScale, SCALES } from '../shared/scales';
-import type { HandState, MeterFrame, ScaleId, TrackerEvent, TrackFrame } from '../shared/types';
+import type { CastEvent, HandState, MeterFrame, ScaleId, TrackerEvent, TrackFrame } from '../shared/types';
 import { describe, FIELD, midiToHz, midiToX } from '../shared/pitch';
 import { AudioEngine, MAX_RECORD_SECONDS } from './audio/engine';
 import { DEFAULTS, limitsOf, loadSettings, type NumberKey, type QualityChoice, saveSettings } from './settings';
@@ -52,6 +53,7 @@ async function startCamera(): Promise<void> {
   live = false;
   latest = null;
   stage.setHands([], performance.now() / 1000);
+  stage.setStrokes({});
   media?.getTracks().forEach((k) => k.stop());
   media = null;
   try {
@@ -80,6 +82,7 @@ function fail(p: NonNullable<typeof problem>) {
   live = false;
   latest = null;
   stage.setHands([], performance.now() / 1000);
+  stage.setStrokes({});
   paintProblem();
 }
 function paintProblem() {
@@ -194,6 +197,7 @@ function gestureName(h: HandState | undefined, locked: boolean, hold: boolean): 
   if (!h) return t(hold ? 'held' : 'gNone');
   if (h.shape === 'fist') return t(locked ? 'gLocked' : 'gFist');
   if (h.shape === 'two') return t('gTwo');
+  if (h.shape === 'point') return t('gPoint');
   if (h.pinch > 0.35) return t('gPinch');
   return t(h.tilt > 0.15 && h.side === 'right' ? 'gTilt' : 'gOpen');
 }
@@ -202,6 +206,7 @@ const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60))
 let failedFrames = 0;
 function frame(now: number) {
   requestAnimationFrame(frame);
+  judgeSpeed(now);
   const c = latest?.control;
   const right = latest?.hands.find((h) => h.side === 'right');
   const left = latest?.hands.find((h) => h.side === 'left');
@@ -227,8 +232,10 @@ function frame(now: number) {
   el.pointer.style.top = `${shownY * 100}%`;
   text(el.gLeft, live ? gestureName(left, true, false) : '');
   text(el.gRight, live ? gestureName(right, false, c?.hold != null) : '');
-  text(el.hint, problem ? '' : !trackerReady || stage.warming ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
-  text(el.status, latest && live ? `${latest.fps.toFixed(0)} ${t('frames')}   ${latest.inferMs.toFixed(0)} ${t('perFrame')}` : '');
+  const shown = now < announceUntil;
+  el.hint.classList.toggle('cast', shown);
+  text(el.hint, problem ? '' : shown ? announced : !trackerReady || stage.warming ? t('loading') : !live ? t('starting') : !right && c?.hold == null ? t('noHands') : right?.shape === 'fist' ? t('openHand') : '');
+  text(el.status, latest && live ? `${latest.fps.toFixed(0)} ${t('frames')}   ${latest.stepMs.toFixed(0)} ${t('perFrame')}   ${latest.modelMs.toFixed(0)} ${t('perModel')}` : '');
   if (audio?.recording) {
     const seconds = (now - audio.startedAt) / 1000;
     text(el.take, clock(seconds));
@@ -242,14 +249,15 @@ function sendConfig() {
   command({ type: 'config', config: { lowMidi, octaves, swap, root, scale, snap } });
 }
 let autoQuality: Quality = 'medium';
-let slowness = 60;
-let judgedAt = 0;
-/** Çalma gecikmesi görüntüden önemlidir. Eşikler ayrı, kararlar seyrektir; kalite ileri geri zıplamaz. */
-function judgeSpeed(inferMs: number, now: number) {
-  slowness += 0.08 * (inferMs - slowness);
-  if (settings.quality !== 'auto' || now - judgedAt < 6000) return;
-  const next: Quality = slowness > 95 ? 'low' : slowness < 45 ? 'medium' : autoQuality;
-  if (next !== autoQuality) { autoQuality = next; judgedAt = now; applySpell(); }
+let slowness = 16;
+let drawnAt = 0;
+/** Takip işlemcide, çizim ekran kartında döner. Çizim kare kaçırmaya başlarsa kalite bir kez iner; ileri geri zıplamasın diye kendiliğinden çıkmaz. */
+function judgeSpeed(now: number) {
+  const dt = now - drawnAt;
+  drawnAt = now;
+  if (dt > 250 || stage.warming || !latest) return; // Arka planda ya da yüklenirken geçen süre ölçü değildir.
+  slowness += 0.01 * (dt - slowness);
+  if (settings.quality === 'auto' && autoQuality !== 'low' && slowness > 21) { autoQuality = 'low'; applySpell(); }
 }
 function applySpell() {
   const before = stage.settings.quality;
@@ -324,6 +332,55 @@ function pickSpell(key: 'spellLeft' | 'spellRight', choice: SpellChoice) {
   paintSpells();
   persist();
 }
+/** İşaret eşleme tablosu: simgeye basınca etki denenir, listeden başka etki bağlanır. */
+function buildSigns() {
+  $('#signs').replaceChildren(...SIGNS.map((sign) => {
+    const row = document.createElement('div');
+    row.className = 'row';
+    const test = document.createElement('button');
+    test.type = 'button';
+    test.title = `${t('tryIt')}: ${t(sign)}`;
+    test.setAttribute('aria-label', test.title);
+    test.append(signIcon(sign));
+    test.addEventListener('click', () => conjure({ sign, side: 'right', x: 0.5, y: 0.45, size: 0.17, path: [] }));
+    const name = document.createElement('span');
+    name.textContent = t(sign);
+    const pick = document.createElement('select');
+    pick.setAttribute('aria-label', t(sign));
+    fill(pick, CAST_CHOICES.map((c) => ({ value: c, label: t(c) })), settings.casts[sign]);
+    pick.addEventListener('change', () => { settings.casts = { ...settings.casts, [sign]: pick.value as CastChoice }; persist(); });
+    row.append(test, name, pick);
+    return row;
+  }));
+}
+function signIcon(sign: SignId): SVGSVGElement {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '-1.35 -1.35 2.7 2.7');
+  const add = (d: string) => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.append(p); };
+  // Şıklatma: iki parmak ucu ve kopan üç çizgi. İtme: avuç yayı önünde yayılan dalgalar.
+  if (sign === 'flick') { add('M-.95 .95 L-.1 .1 M.55 1 L.05 .15'); add('M-.35 -.25 L-.6 -.75 M.05 -.3 L.1 -.95 M.4 -.1 L.95 -.45'); }
+  else if (sign === 'push') { add('M-.9 -.55 Q-.55 0 -.9 .55'); add('M-.25 -.8 Q.25 0 -.25 .8 M.4 -1.05 Q1.05 0 .4 1.05'); }
+  else add(trace(sign).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(''));
+  return svg;
+}
+function pickTab(signs: boolean) {
+  $('#spell').classList.toggle('signs', signs);
+  $('#tab-spells').setAttribute('aria-selected', String(!signs));
+  $('#tab-signs').setAttribute('aria-selected', String(signs));
+}
+let announced = '';
+let announceUntil = 0;
+/** Bir işaret tanındı: bağlı etki hem görüntüde hem seste başlar. */
+function conjure(c: CastEvent) {
+  const pick = settings.casts[c.sign];
+  const id = pick === 'none' ? null : pick;
+  stage.cast(id, c);
+  if (!id) return;
+  audio?.cast(id);
+  announced = t(id);
+  announceUntil = performance.now() + 1400;
+}
 function burst() { stage.burst(); audio?.burst(); }
 
 let note: Key | null = null;
@@ -357,6 +414,7 @@ function applyLanguage() {
   for (const [key, knob] of knobs) knob.label = t(key as Key);
   soundList($('#sounds'), t, settings.instrument, pickSound);
   buildSpells();
+  buildSigns();
   applyScale();
   paintTransport();
   togglePanels(settings.panels);
@@ -394,6 +452,8 @@ $('#toggle-setup').addEventListener('click', () => toggleSetup());
 $('#retry').addEventListener('click', () => void startCamera());
 $('#open-settings').addEventListener('click', () => void window.desktop.openCameraSettings());
 $('#toggle-panels').addEventListener('click', () => togglePanels());
+$('#tab-spells').addEventListener('click', () => pickTab(false));
+$('#tab-signs').addEventListener('click', () => pickTab(true));
 $('#burst').addEventListener('click', burst);
 $('#record').addEventListener('click', toggleRecord);
 $('#play').addEventListener('click', () => { if (audio?.playing) audio.stop(); else audio?.play(paintTransport); paintTransport(); });
@@ -413,7 +473,7 @@ addEventListener('keydown', (e) => {
 
 /* ---- Başlangıç ---- */
 worker.onmessage = ({ data }: MessageEvent<TrackerEvent>) => {
-  if (data.type === 'frame') { if (live) { latest = data; judgeSpeed(data.inferMs, performance.now()); stage.setHands(data.hands, performance.now() / 1000); if (data.control.burst) stage.burst(); } }
+  if (data.type === 'frame') { if (live) { latest = data; stage.setHands(data.hands, performance.now() / 1000); stage.setStrokes(data.strokes); data.casts.forEach(conjure); if (data.control.burst) stage.burst(); } }
   else if (data.type === 'ready') { trackerReady = true; document.body.dataset.delegate = data.delegate; }
   else { console.error('takip:', data.message); fail('tracker'); }
 };
@@ -430,7 +490,7 @@ async function boot() {
   requestAnimationFrame(frame);
 
   const channel = new MessageChannel();
-  command({ type: 'init', base: new URL('.', location.href).href, audio: channel.port1, delegate: localStorage.getItem('delegate') === 'CPU' ? 'CPU' : 'GPU' }, [channel.port1]);
+  command({ type: 'init', base: new URL('.', location.href).href, audio: channel.port1, delegate: localStorage.getItem('delegate') === 'GPU' ? 'GPU' : 'CPU' }, [channel.port1]);
   const camera = startCamera();
   audio = await AudioEngine.start();
   audio.connect(channel.port2);

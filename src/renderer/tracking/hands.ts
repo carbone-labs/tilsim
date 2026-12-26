@@ -1,6 +1,6 @@
 import type { Point, Side, TrackedHand } from '../../shared/types';
 
-export interface RawHand { landmarks: Point[]; label: 'Left' | 'Right'; score: number }
+export interface RawHand { landmarks: Point[]; label: 'Left' | 'Right'; score: number; /** Parmakların okunduğu kamera karesinin zamanı. */ at?: number }
 
 const PALM = [0, 5, 9, 13, 17];
 
@@ -28,7 +28,7 @@ export class HandAssigner {
     const hands = raw.slice(0, 2).map((h) => {
       const landmarks = h.landmarks.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z }));
       const label: Side = h.label === 'Left' ? 'left' : 'right';
-      return { landmarks, palm: palmOf(landmarks), side: swap ? other(label) : label, score: h.score };
+      return { landmarks, palm: palmOf(landmarks), side: swap ? other(label) : label, score: h.score, at: h.at };
     });
     for (const s of ['left', 'right'] as const) if (this.last[s] && seconds - this.last[s]!.t > this.memory) delete this.last[s];
 
@@ -50,6 +50,6 @@ export class HandAssigner {
       second.side = other(first.side);
     }
     for (const h of hands) this.last[h.side] = { palm: h.palm, t: seconds };
-    return hands.map(({ side, landmarks, palm }) => ({ side, landmarks, palm }));
+    return hands.map(({ side, landmarks, palm, at }) => ({ side, landmarks, palm, at }));
   }
 }

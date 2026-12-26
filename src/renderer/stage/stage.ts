@@ -4,8 +4,10 @@ import {
   VideoTexture, WebGLRenderer, WebGLRenderTarget, type BlendingEquation, type IUniform,
 } from 'three';
 import { type SpellId, SPELLS } from '../../shared/spells';
-import type { HandState, Side } from '../../shared/types';
+import { CAST_SECONDS, type CastId, CASTS } from '../../shared/casts';
+import type { HandState, Side, Strokes } from '../../shared/types';
 import { Aura, type Music, toInput, type V2, type V3 } from './aura';
+import { castBend, castFragment, castSpawn, inkFragment } from './casts';
 import { Fluid } from './fluid';
 import * as glsl from './shaders';
 import * as magic from './spells';
@@ -41,6 +43,18 @@ interface Rig { aura: Aura; mandala: Part[]; rings: Part[]; rim: Part; window: P
 const two = <T>(make: () => T): [T, T] => [make(), make()];
 const v2s = () => two(() => new Vector2());
 
+const INK = 160;
+/** Çizilen işaretin izi: çizilirken büyür, tanınınca parlayıp söner, tanınmazsa sessizce kaybolur. */
+interface Ink { mesh: Part; points: BufferAttribute; info: BufferAttribute; path: V2[]; tip: V2 | null; flare: number; fade: number; live: boolean }
+function inkMesh(): Pick<Ink, 'mesh' | 'points' | 'info'> {
+  const geometry = new BufferGeometry(); const index: number[] = [];
+  for (let i = 1; i < INK; i++) { const b = i * 2; index.push(b - 2, b - 1, b, b - 1, b + 1, b); }
+  const points = new BufferAttribute(new Float32Array(INK * 4), 2).setUsage(DynamicDrawUsage); const info = new BufferAttribute(new Float32Array(INK * 8), 4).setUsage(DynamicDrawUsage);
+  geometry.setAttribute('point', points); geometry.setAttribute('info', info); geometry.setIndex(index);
+  return { points, info, mesh: new Mesh(geometry, shader(magic.whipVertex, inkFragment, u({ uAspect: 1, uTime: 0, uPx: 0.001, uFlare: 0, uFade: 0, uKind: 0 }), 'add')) };
+}
+interface Cast { kind: number; t: number; long: number; at: V2; size: number; seed: number }
+
 function whipGeometry(aura: Aura): { geometry: BufferGeometry; points: BufferAttribute } {
   const { strands } = aura.rope; const info: number[] = []; const index: number[] = [];
   for (const [n, s] of strands.entries()) for (let i = 0; i < s.count; i++) {
@@ -67,18 +81,21 @@ export class Stage {
   private passMesh = new Mesh<BufferGeometry, ShaderMaterial>(this.quad);
   private spellScene = new Scene();
   private maskScene = new Scene();
-  private composite = shader(glsl.fullscreenVertex, glsl.compositeFragment, u({
+  private composite = shader(glsl.fullscreenVertex, glsl.compositeFragment.replace('/*CAST*/', castBend), u({
     map: null, uSpell: null, uBloom: null, uWide: null, uMask: null, cover: new Vector2(1, 1), uTexel: new Vector2(), uShock: new Vector3(), presence: 0, time: 0, uDim: 0, uLight: 1, uAspect: 1,
-    uField: null, uVeil: null, uShockKind: 0, uCracked: 0, uVeiled: 0,
+    uField: null, uVeil: null, uShockKind: 0, uCracked: 0, uVeiled: 0, uCK: [-1, -1], uCA: two(() => new Vector4()), uCT: [0, 0],
   }));
-  private sim = shader(glsl.fullscreenVertex, glsl.simFragment, u({
+  private sim = shader(glsl.fullscreenVertex, glsl.simFragment.replace('/*CAST*/', castSpawn), u({
     uPos: null, uVel: null, uDt: 0, uTime: 0, uBurst: 0, uBridge: 0, uC: [new Vector2(), new Vector2()], uHV: [new Vector2(), new Vector2()],
     uU: [new Vector3(), new Vector3()], uV: [new Vector3(), new Vector3()], uR: [0, 0], uRate: [0, 0], uDrawn: [0, 0], uSpinV: [0, 0], uPull: [0, 0], uSpinA: [0, 0],
-    uKind: [0, 0], uRope: Array.from({ length: 32 }, () => new Vector2()), uShift: v2s(),
+    uKind: [0, 0], uRope: Array.from({ length: 32 }, () => new Vector2()), uShift: v2s(), uE: Array.from({ length: 4 }, () => new Vector4()), uEK: [0, 0, 0, 0], uAspect: 1,
   }));
   private trail = shader(glsl.fullscreenVertex, glsl.trailFragment, u({ uNow: null, uOld: null, uFade: new Vector3() }));
   private down = shader(glsl.fullscreenVertex, glsl.downFragment, u({ uTex: null, uStep: new Vector2() }));
   private up = shader(glsl.fullscreenVertex, glsl.upFragment, u({ uTex: null, uStep: new Vector2(), uGain: 1 }), 'add');
+  private casts: Cast[] = two(() => ({ kind: -1, t: 0, long: 1, at: [0, 0] as V2, size: 0, seed: 0 }));
+  private castParts: Part[] = this.casts.map(() => new Mesh<BufferGeometry, ShaderMaterial>(this.quad, shader(glsl.fullscreenVertex, castFragment, u({ uKind: 0, uT: 0, uLong: 1, uAt: new Vector2(), uSize: 0, uSeed: 0, uAspect: 1, uPx: 0.001, uTime: 0 }), 'add')));
+  private inks: Record<Side, Ink> = { left: { ...inkMesh(), path: [], tip: null, flare: 0, fade: 0, live: false }, right: { ...inkMesh(), path: [], tip: null, flare: 0, fade: 0, live: false } };
   private spark = shader(glsl.sparkVertex, glsl.sparkFragment, u({ uPos: null, uVel: null, uSide: 1, uAspect: 1, uPx: 0.001, uShutter: 1 / 40 }), 'add');
   private bridge = shader(glsl.bridgeVertex, glsl.bridgeFragment, u({ uA: new Vector2(), uB: new Vector2(), uAspect: 1, uTime: 0, uPower: 0, uPx: 0.001, uKinds: [0, 0] }), 'add');
   private bridgeMesh = new Mesh(this.quad, this.bridge);
@@ -142,7 +159,7 @@ export class Stage {
         window: part(this.veilScene, magic.windowFragment, 'over'), shards: part(this.fieldScene, magic.shardFragment, 'none'),
       });
     }
-    this.spellScene.add(this.echoMesh);
+    this.spellScene.add(this.echoMesh, ...this.castParts, this.inks.left.mesh, this.inks.right.mesh);
     this.veilScene.add(this.veilMesh);
     for (const k of ['position', 'uv']) this.ghostGeometry.setAttribute(k, this.quad.getAttribute(k));
     this.ghostGeometry.setIndex(this.quad.index);
@@ -277,6 +294,63 @@ export class Stage {
     for (const a of Object.values(this.auras)) a.burst();
   }
 
+  /** Kamera koordinatındaki nokta, sahne biriminde. */
+  private toScene([x, y]: V2): V2 { const v = this.toView(x, y); return [(v.x - 0.5) * this.aspect, 0.5 - v.y]; }
+
+  /** Çizilmekte olan işaretler; takip karesi başına bir kez gelir. */
+  setStrokes(strokes: Strokes): void {
+    for (const side of ['left', 'right'] as const) {
+      const ink = this.inks[side]; const path = strokes[side];
+      ink.live = !!path;
+      if (!path) { ink.tip = null; continue; }
+      ink.path = path.map((p) => this.toScene(p)); ink.tip = ink.path.at(-1)!; ink.fade = 1; ink.flare = 0;
+    }
+  }
+
+  /** Bir büyü etkisi başlatır. at kamera koordinatı; path verilirse çizilen iz parlayarak söner. */
+  cast(id: CastId | null, at: { x: number; y: number; size: number; side?: Side; path?: V2[] }): void {
+    if (at.path?.length && at.side) { const ink = this.inks[at.side]; ink.path = at.path.map((p) => this.toScene(p)); ink.live = false; ink.flare = id ? 1 : 0.2; ink.fade = 1; }
+    if (!id) return;
+    // Aynı etki yeniden başlar; yoksa en eski yuva kullanılır.
+    const kind = CASTS.indexOf(id); const left = (c: Cast) => (c.kind < 0 ? -1 : c.kind === kind ? -0.5 : c.long - c.t);
+    const slot = left(this.casts[0]!) <= left(this.casts[1]!) ? this.casts[0]! : this.casts[1]!;
+    const other = this.casts.find((c) => c !== slot && c.kind === kind); if (other) other.kind = -1;
+    Object.assign(slot, { kind, t: 0, long: CAST_SECONDS[id], at: this.toScene([at.x, at.y]), size: Math.min(0.42, at.size / this.cover.y), seed: Math.random() * 50 });
+    this.quiet = 0;
+  }
+  private get casting() { return this.casts.some((c) => c.kind >= 0) || this.inks.left.fade > 0 || this.inks.right.fade > 0; }
+
+  private placeCasts(dt: number, time: number, px: number): void {
+    const c = this.composite.uniforms; const p = this.sim.uniforms; const emit = p.uE!.value as Vector4[]; const kinds = p.uEK!.value as number[];
+    p.uAspect!.value = this.aspect;
+    this.casts.forEach((k, i) => {
+      if (k.kind >= 0 && (k.t += dt) >= k.long) k.kind = -1;
+      const on = k.kind >= 0; const age = k.t / k.long; const mesh = this.castParts[i]!; const m = mesh.material.uniforms;
+      (c.uCK!.value as number[])[i] = k.kind; (c.uCT!.value as number[])[i] = k.t; (c.uCA!.value as Vector4[])[i]!.set(k.at[0], k.at[1], k.size, age);
+      mesh.visible = on && CASTS[k.kind] !== 'ripple';
+      m.uKind!.value = k.kind; m.uT!.value = k.t; m.uLong!.value = k.long; (m.uAt!.value as Vector2).set(...k.at); m.uSize!.value = k.size; m.uSeed!.value = k.seed; m.uAspect!.value = this.aspect; m.uPx!.value = px; m.uTime!.value = time;
+      const rate = on ? this.settings.sparks * [2.2 * (1 - age), 2.6 * (1 - age), k.t < 0.42 ? 2 : 0, 2.2 * (1 - age), k.t < 0.3 ? 2.4 : 0, 0.9 * (1 - age), age < 0.7 ? 0.10 : 0, k.t < 0.12 ? 14 : 0][k.kind]! : 0;
+      emit[i]!.set(k.at[0], k.at[1], k.size, rate); kinds[i] = Math.max(0, k.kind);
+    });
+    (['left', 'right'] as const).forEach((side, i) => {
+      const ink = this.inks[side]; const tone = this.hands2.uKind[i]!;
+      if (!ink.live) { ink.fade = Math.max(0, ink.fade - dt / (ink.flare > 0.05 ? 1.1 : 0.35)); ink.flare *= Math.exp(-dt / 0.5); }
+      emit[2 + i]!.set(ink.tip?.[0] ?? 0, ink.tip?.[1] ?? 0, 0.1, ink.live ? this.settings.sparks * 0.5 : 0); kinds[2 + i] = 10 + tone;
+      ink.mesh.visible = ink.fade > 0 && ink.path.length > 2;
+      if (!ink.mesh.visible) return;
+      // Köşeleri yumuşat, tampona sığacak kadar seyrelt.
+      const step = Math.max(1, (ink.path.length - 1) / (INK - 1)); const n = Math.min(INK, Math.floor((ink.path.length - 1) / step) + 1);
+      const at = (k: number): V2 => { const j = Math.min(ink.path.length - 1, Math.max(0, Math.round(k * step))); const a = ink.path[Math.max(0, j - 1)]!; const b = ink.path[j]!; const d = ink.path[Math.min(ink.path.length - 1, j + 1)]!; return [(a[0] + 2 * b[0] + d[0]) / 4, (a[1] + 2 * b[1] + d[1]) / 4]; };
+      const half = 0.017 * (1 + 0.5 * ink.flare);
+      for (let k = 0; k < n; k++) {
+        const p0 = at(k - 1); const q = at(k); const p1 = at(k + 1); let tx = p1[0] - p0[0]; let ty = p1[1] - p0[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+        for (const s of [0, 1]) { const w = (s * 2 - 1) * half; ink.points.setXY(k * 2 + s, q[0] - ty * w, q[1] + tx * w); ink.info.setXYZW(k * 2 + s, k / INK, s * 2 - 1, half, ink.live ? k / (n - 1) : 0.7); }
+      }
+      ink.points.needsUpdate = ink.info.needsUpdate = true; ink.mesh.geometry.setDrawRange(0, (n - 1) * 6);
+      const m = ink.mesh.material.uniforms; m.uAspect!.value = this.aspect; m.uTime!.value = time; m.uPx!.value = px; m.uFlare!.value = ink.flare; m.uFade!.value = ink.fade; m.uKind!.value = tone;
+    });
+  }
+
   private run(material: ShaderMaterial, target: WebGLRenderTarget | null): void {
     this.passMesh.material = material;
     this.renderer.setRenderTarget(target);
@@ -372,7 +446,7 @@ export class Stage {
     const { left, right } = this.auras;
     const s = this.settings;
     for (const a of [left, right]) a.update(dt, now, music, 0.6 + s.size * 0.8);
-    const busy = left.alive || right.alive || this.shock > 0.01 || this.smoking > 0;
+    const busy = left.alive || right.alive || this.shock > 0.01 || this.smoking > 0 || this.casting;
     this.quiet = busy ? 0 : this.quiet + dt;
     const frames = this.video.getVideoPlaybackQuality().totalVideoFrames;
     const fresh = frames !== this.seen;
@@ -412,6 +486,7 @@ export class Stage {
       (p.uSpinA!.value as number[])[i] = a.spin;
       (p.uPull!.value as number[])[i] = a.pull;
     });
+    this.placeCasts(dt, time, px);
     const both = left.life > 0.5 && right.life > 0.5;
     const gap = Math.hypot(left.center[0] - right.center[0], left.center[1] - right.center[1]);
     const want = both ? Math.max(Math.min(1, Math.max(0, (0.62 - gap) / 0.2)), chord) : 0;

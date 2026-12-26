@@ -57,7 +57,22 @@ input[type='checkbox']:checked { background: var(--brass); box-shadow: inset 0 0
 #sounds button[aria-checked='true'] path { stroke: #1d1405; stroke-width: 1.4; }
 #spell { border-top: 1px solid var(--cut); box-shadow: inset 0 1px #2f302c; }
 .spell-head { display: grid; grid-template-columns: 1fr 34px 34px; justify-items: center; align-items: end; row-gap: 3px; color: var(--quiet); font-size: 12.5px; line-height: 1; }
-#side .spell-head h2 { grid-row: span 2; justify-self: start; margin: 0 0 3px; }
+#side .spell-head span:first-child { grid-row: span 2; justify-self: start; }
+.tabs { display: grid; grid-template-columns: 1fr 1fr; margin: -14px -14px 11px; border-bottom: 1px solid var(--cut); }
+.tabs button { justify-content: center; font: 400 19px/1 var(--serif); padding: 9px 0 8px; background: #121312; border: 0; box-shadow: inset 0 -1px #2b2c29; color: #8b877c; }
+.tabs button + button { border-left: 1px solid var(--cut); }
+.tabs button[aria-selected='true'] { background: none; box-shadow: inset 0 2px var(--brass); color: var(--text); }
+#signs, .signs .spell-head, .signs #spells { display: none; }
+.signs #signs { display: block; margin-bottom: 9px; border-bottom: 1px solid var(--cut); }
+#signs .row { display: grid; grid-template-columns: 27px 55px minmax(0, 1fr); align-items: center; gap: 5px; height: clamp(20px, 2.95vh, 27px); border-top: 1px solid var(--cut); box-shadow: inset 0 1px #2b2c29; }
+#signs button { width: 27px; height: 100%; padding: 0; justify-content: center; background: none; border: 0; box-shadow: none; }
+#signs svg { width: 20px; height: 20px; overflow: visible; }
+#signs path { fill: none; stroke: var(--brass); stroke-width: .17; stroke-linejoin: round; }
+#signs button:hover path { stroke: var(--lit); stroke-width: .24; }
+#signs span { color: var(--quiet); font-size: 13px; white-space: nowrap; }
+#signs select { appearance: none; background: none; border: 0; padding: 0; height: 100%; font: 400 16px/1 var(--serif); cursor: pointer; }
+#signs select:hover { color: var(--lit); }
+#signs option { background: var(--s1); }
 .spell-head kbd { font: 400 11px/1 'IBM Plex Sans Condensed'; color: #77746a; }
 #spells { margin: 5px 0 9px; border-bottom: 1px solid var(--cut); }
 #spells .row { display: grid; grid-template-columns: 1fr 34px 34px; align-items: center; justify-items: center; height: clamp(19px, 2.65vh, 24px); border-top: 1px solid var(--cut); box-shadow: inset 0 1px #2b2c29; }
@@ -138,6 +153,7 @@ input[type='checkbox']:checked { background: var(--brass); box-shadow: inset 0 0
 #gestures dt { color: #bdb7a9; text-align: right; }
 #gestures dd { margin: 0; font: 400 25px/1.2 var(--serif); }
 #hint { position: absolute; top: 22px; left: 48px; font: 400 25px/1.2 var(--serif); text-shadow: 0 1px 10px #000; }
+#hint.cast { font-weight: 300; font-size: clamp(40px, 7vh, 76px); line-height: 1; color: var(--lit); }
 #blocked { position: absolute; inset: 0; display: grid; align-content: center; gap: 14px; padding: 0 12%; background: var(--grain), var(--s0); }
 #blocked h2 { font-size: 46px; }
 #blocked p { max-width: 54ch; font-size: 17px; color: var(--quiet); }

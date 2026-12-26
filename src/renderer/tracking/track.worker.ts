@@ -1,7 +1,10 @@
-import { FilesetResolver, HandLandmarker } from '@mediapipe/tasks-vision';
 import type { PlayConfig, TrackerEvent } from '../../shared/types';
+import { pyramid } from './flow';
+import { Follower } from './follower';
 import { Performer } from './gestures';
 import { HandAssigner } from './hands';
+import { Shrinker } from './pixels';
+import type { ModelCommand, ModelEvent } from './model.worker';
 
 export type TrackerCommand =
   | { type: 'init'; base: string; audio: MessagePort; delegate: 'GPU' | 'CPU' }
@@ -9,81 +12,89 @@ export type TrackerCommand =
   | { type: 'config'; config: PlayConfig };
 
 const scope = self as unknown as { postMessage(m: TrackerEvent): void; onmessage: ((e: MessageEvent<TrackerCommand>) => void) | null };
+const fail = (e: unknown) => scope.postMessage({ type: 'error', message: e instanceof Error ? e.message : String(e) });
 
 let audio: MessagePort | null = null;
 let config: PlayConfig = { lowMidi: 48, octaves: 3, swap: false, root: 0, scale: 'chromatic', snap: 0 };
 let generation = 0;
-let resolveModel!: (m: HandLandmarker) => void;
-const model = new Promise<HandLandmarker>((r) => (resolveModel = r));
+let follower = new Follower();
+/** Modelin bir eli çözme süresi (parmak hareketlerinin gecikmesi). */
+let modelMs = 0;
+let ids = 0;
 
-/** Model içeride 192 ve 224 piksellik karelerle çalışır; tam çözünürlüğü ekran kartından geri okumak boşa zaman. */
-const WORK_WIDTH = 480;
-const small = new OffscreenCanvas(WORK_WIDTH, 270);
-const pen = small.getContext('2d', { willReadFrequently: true })!;
-function shrink(frame: VideoFrame): ImageData {
-  const h = Math.round((WORK_WIDTH * frame.displayHeight) / frame.displayWidth);
-  if (small.height !== h) small.height = h;
-  pen.drawImage(frame, 0, 0, WORK_WIDTH, h);
-  return pen.getImageData(0, 0, WORK_WIDTH, h);
-}
-
-async function init(base: string, delegate: 'GPU' | 'CPU'): Promise<void> {
-  const fileset = await FilesetResolver.forVisionTasks(new URL('wasm', base).href, true);
-  const create = (delegate: 'GPU' | 'CPU') =>
-    HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: new URL('models/hand_landmarker.task', base).href, delegate },
-      canvas: new OffscreenCanvas(1, 1),
-      runningMode: 'VIDEO', numHands: 2,
-      minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.55, minTrackingConfidence: 0.5,
+/** Her yuvanın kendi modeli var; iki el iki çekirdekte aynı anda çözülür. */
+class Eye {
+  private worker = new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' });
+  private busy = true; private looked = -10;
+  readonly ready: Promise<'GPU' | 'CPU'>;
+  constructor(private slot: 0 | 1, base: string, delegate: 'GPU' | 'CPU') {
+    this.ready = new Promise((resolve, reject) => {
+      this.worker.onerror = (e) => { reject(new Error(e.message)); fail(new Error(e.message)); };
+      this.worker.onmessage = ({ data }: MessageEvent<ModelEvent>) => {
+        this.busy = false;
+        if (data.type === 'ready') resolve(data.delegate);
+        else if (data.type === 'error') { reject(new Error(data.message)); fail(new Error(data.message)); }
+        else { if (data.hand) modelMs += 0.15 * (data.ms - modelMs); follower.result(this.slot, data.id, data.hand); }
+      };
     });
-  let lm: HandLandmarker;
-  try {
-    lm = await create(delegate);
-  } catch {
-    delegate = 'CPU';
-    lm = await create('CPU');
+    this.send({ type: 'init', base, delegate });
   }
-  resolveModel(lm);
-  scope.postMessage({ type: 'ready', delegate });
+  private send(c: ModelCommand, transfer: Transferable[] = []) { this.worker.postMessage(c, transfer); }
+  look(id: number, image: ImageData, seconds: number): void {
+    const mine = follower.has(this.slot); const other = follower.has(this.slot ? 0 : 1);
+    // Bir el varken ikincisini aramak seyrek yapılır, hiç el yokken yalnızca birinci model arar: işlemci boşa ısınmaz.
+    const pause = mine ? 0 : other ? 0.16 : this.slot ? Infinity : 0.05;
+    if (this.busy || seconds - this.looked < pause) return;
+    this.busy = true; this.looked = seconds;
+    const { width: w, height: h } = image; const pixels = image.data.slice();
+    const b = follower.block(this.slot);
+    if (b) {
+      const clamp = (v: number, max: number) => Math.min(max, Math.max(0, Math.round(v)));
+      const x0 = clamp(b.x0 * w, w); const x1 = clamp(b.x1 * w, w); const words = new Uint32Array(pixels.buffer);
+      for (let y = clamp(b.y0 * h, h); y < clamp(b.y1 * h, h); y++) words.fill(0xff5a5a5a, y * w + x0, y * w + x1);
+    }
+    this.send({ type: 'look', id, width: w, height: h, pixels: pixels.buffer }, [pixels.buffer]);
+  }
 }
+let begin!: (e: Eye[]) => void;
+const eyes = new Promise<Eye[]>((r) => (begin = r));
 
 async function run(stream: ReadableStream<VideoFrame>): Promise<void> {
   const mine = ++generation;
-  const lm = await model;
+  const looking = await eyes;
   const reader = stream.getReader();
   const assigner = new HandAssigner();
   const performer = new Performer();
-  let lastTs = 0;
+  const shrinker = new Shrinker();
+  follower = new Follower();
   let fps = 0;
   let previous = 0;
   while (mine === generation) {
     const { value: frame, done } = await reader.read();
     if (done || !frame) break;
     const start = performance.now();
-    const aspect = frame.displayWidth / frame.displayHeight;
-    const ts = Math.max(lastTs + 1, start);
-    lastTs = ts;
-    let result;
-    try {
-      result = lm.detectForVideo(shrink(frame), ts);
-    } finally {
-      frame.close();
-    }
     const seconds = start / 1000;
-    const raw = result.landmarks.map((landmarks, i) => {
-      const c = result.handedness[i]?.[0];
-      return { landmarks, label: c?.categoryName === 'Left' ? ('Left' as const) : ('Right' as const), score: c?.score ?? 0 };
-    });
-    const { hands, control } = performer.next(assigner.assign(raw, seconds, config.swap), config, seconds, aspect);
+    const id = ++ids;
+    let image: ImageData;
+    const aspect = frame.displayWidth / frame.displayHeight;
+    try { image = await shrinker.read(frame); } finally { frame.close(); }
+    follower.frame(id, seconds, pyramid(image.data, image.width, image.height));
+    for (const e of looking) e.look(id, image, seconds);
+    const { hands, control, casts, strokes } = performer.next(assigner.assign(follower.hands, seconds, config.swap), config, seconds, aspect);
     audio?.postMessage(control); // Arayüz iş parçacığına uğramadan doğrudan sese.
     if (previous) fps += 0.1 * (1000 / Math.max(1, start - previous) - fps);
     previous = start;
-    scope.postMessage({ type: 'frame', hands, control, inferMs: performance.now() - start, fps });
+    scope.postMessage({ type: 'frame', hands, control, casts, strokes, stepMs: performance.now() - start, modelMs, fps });
   }
   await reader.cancel().catch(() => undefined);
 }
 
-const fail = (e: unknown) => scope.postMessage({ type: 'error', message: e instanceof Error ? e.message : String(e) });
+async function init(base: string, delegate: 'GPU' | 'CPU'): Promise<void> {
+  const pair = [new Eye(0, base, delegate), new Eye(1, base, delegate)];
+  const [first] = await Promise.all(pair.map((e) => e.ready));
+  begin(pair);
+  scope.postMessage({ type: 'ready', delegate: first! });
+}
 
 scope.onmessage = ({ data }) => {
   if (data.type === 'init') {

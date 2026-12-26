@@ -193,7 +193,7 @@ export const simFragment = /* glsl */ `
   uniform sampler2D uPos, uVel; uniform float uDt, uTime, uBurst, uBridge;
   uniform vec2 uC[2], uHV[2]; uniform vec3 uU[2], uV[2]; uniform float uR[2], uRate[2], uDrawn[2], uSpinV[2], uPull[2], uSpinA[2]; uniform int uKind[2]; uniform vec2 uRope[32], uShift[2];
   in vec2 vUv; layout(location = 0) out vec4 oPos; layout(location = 1) out vec4 oVel;
-  ${noise}
+  ${noise}/*CAST*/
   void main() {
     vec4 a = texture(uPos, vUv), v = texture(uVel, vUv);
     vec2 key = vUv * 917.3 + fract(uTime * .731) * 113.;
@@ -203,7 +203,8 @@ export const simFragment = /* glsl */ `
     if (uRate[h] <= 0.) h = 1 - h;
     bool dead = a.z >= a.w;
     bool blast = uBurst > 0. && r0 < .13 && uR[h] > .01;
-    if (blast || (dead && r0 < uRate[h] * uDt)) {
+    if (dead && castBorn(key, a, v)) { /* Etkiden doğdu. */ }
+    else if (blast || (dead && r0 < uRate[h] * uDt)) {
       float draw = uDrawn[h];
       // Halka çizilirken kıvılcım, çizen uçtan çıkar.
       float turn = draw < .999 && r4 < .8 ? draw - .5 - (uSpinA[h] / 6.2831853) + r1 * .012 : r1;
@@ -309,7 +310,7 @@ export const compositeFragment = /* glsl */ `
   precision highp float;
   uniform sampler2D map, uSpell, uBloom, uWide, uMask, uField, uVeil; uniform int uShockKind; uniform float uCracked, uVeiled;
   uniform vec2 cover, uTexel; uniform vec3 uShock; uniform float presence, time, uDim, uLight, uAspect;
-  in vec2 vUv; out vec4 o; ${noise}${ember}${tone}
+  in vec2 vUv; out vec4 o; ${noise}${ember}${tone}/*CAST*/
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
   // Işık haritası çok küçük; kareleri görünmesin diye geniş ve yumuşak örneklenir.
   vec3 lightAt(vec2 v) { vec2 e = vec2(.022 / uAspect, .022); vec3 c = texture(uWide, v).rgb * 2.;
@@ -318,7 +319,7 @@ export const compositeFragment = /* glsl */ `
     return c / 8.; }
   vec3 cam(vec2 v) { vec2 u = (v - .5) * cover + .5; return texture(map, vec2(1. - u.x, u.y)).rgb; }
   void main() {
-    vec2 uv = vUv; float shock = 0.;
+    vec2 uv = bend(vUv); float shock = 0.;
     if (uShock.z > 0.) {
       vec2 d = (vUv - .5) * vec2(uAspect, 1.) - uShock.xy; float r = length(d), front = (1. - uShock.z) * 1.7;
       shock = exp(-pow((r - front) / .045, 2.)) * uShock.z;
@@ -335,14 +336,15 @@ export const compositeFragment = /* glsl */ `
     if (shard.w > 0.) { raw = mix(raw, vec3(cam(at + shard.xy * .09).r, raw.g, cam(at - shard.xy * .09).b), shard.w); l = lum(raw); }
     vec3 c = pow(mix(vec3(l), raw, .6), vec3(1.16)) * vec3(.84, .81, .76);
     vec2 k = (vUv - .5) * vec2(1.05, 1.15);
-    c *= (1. - smoothstep(.2, .86, length(k)) * .78) * mix(1., .5, uDim) * mix(1., shard.z, shard.w);
+    c *= (1. - smoothstep(.2, .86, length(k)) * .78) * mix(1., .5, uDim) * mix(1., .035, castDark) * castShade * mix(1., shard.z, shard.w);
     // Görüntünün parlaklık eğiminden kaba bir yüzey yönü çıkarılır; ışık büyünün geldiği taraftan vurur.
     vec2 e = uTexel * 3.;
     vec2 slope = vec2(lum(cam(uv + vec2(e.x, 0.))) - lum(cam(uv - vec2(e.x, 0.))), lum(cam(uv + vec2(0., e.y))) - lum(cam(uv - vec2(0., e.y))));
     vec3 wide = lightAt(uv); wide = mix(vec3(lum(wide)), wide, .74);
     vec2 toward = vec2(lum(texture(uWide, uv + vec2(.03, 0.)).rgb) - lum(texture(uWide, uv - vec2(.03, 0.)).rgb), lum(texture(uWide, uv + vec2(0., .05)).rgb) - lum(texture(uWide, uv - vec2(0., .05)).rgb));
     float side = clamp(.75 - dot(slope * 5., toward / (length(toward) + .05)), .15, 1.9);
-    c += pow(mix(vec3(l), raw, .75), vec3(.9)) * wide * side * uLight * 1.25;
+    c += pow(mix(vec3(l), raw, .75), vec3(.9)) * wide * side * uLight * (1.25 + castDark * 1.6);
+    c += castGlint * (.35 + l);
 
     float behind = 1. - texture(uMask, uv).r;
     vec3 s = texture(uSpell, uv).rgb * behind + texture(uBloom, uv).rgb * .15 * mix(.55, 1., behind) + tone(uShockKind, .5) * shock * shock * .5 * pow(noise2(vUv * vec2(uAspect, 1.) * 16. + time), 2.);

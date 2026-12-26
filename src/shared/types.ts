@@ -1,9 +1,11 @@
+import type { SignId } from './casts';
+
 export interface Point { x: number; y: number; z: number }
 export type Side = 'left' | 'right';
-export type Shape = 'open' | 'fist' | 'two';
+export type Shape = 'open' | 'fist' | 'two' | 'point';
 
 /** Aynalanmış (sahnede görülen) düzlemde bir el. x sağa, y aşağı, 0..1. */
-export interface TrackedHand { side: Side; landmarks: Point[]; palm: Point }
+export interface TrackedHand { side: Side; landmarks: Point[]; palm: Point; /** Parmakların okunduğu karenin zamanı; ara karelerde el yalnızca taşınır. */ at?: number }
 
 export interface HandState extends TrackedHand {
   shape: Shape;
@@ -14,6 +16,10 @@ export interface HandState extends TrackedHand {
   /** Vibrato miktarı olarak el eğimi, 0..1. */
   tilt: number;
 }
+
+/** Havada yapılan büyü işaretleri: altısı çizilir, ikisi el hareketidir. */
+export interface CastEvent { sign: SignId; side: Side; /** Sahnedeki merkez ve boy; boy kadraj yüksekliğine orandır. */ x: number; y: number; size: number; path: [number, number][] }
+export type Strokes = Partial<Record<Side, [number, number][]>>;
 
 export type ScaleId = 'chromatic' | 'major' | 'minor' | 'harmonic' | 'pentatonic' | 'blues' | 'hicaz';
 export interface PlayConfig { lowMidi: number; octaves: number; swap: boolean; root: number; scale: ScaleId; snap: number }
@@ -35,7 +41,7 @@ export interface ControlFrame {
   locked: boolean;
 }
 
-export interface TrackFrame { type: 'frame'; hands: HandState[]; control: ControlFrame; inferMs: number; fps: number }
+export interface TrackFrame { type: 'frame'; hands: HandState[]; control: ControlFrame; casts: CastEvent[]; strokes: Strokes; /** Bir kamera karesinin işlenme süresi. */ stepMs: number; /** Modelin parmakları çözme süresi. */ modelMs: number; fps: number }
 export type TrackerEvent = TrackFrame | { type: 'ready'; delegate: 'GPU' | 'CPU' } | { type: 'error'; message: string };
 
 export interface MeterFrame { type: 'meter'; peak: number; rms: number; scope: Float32Array }
