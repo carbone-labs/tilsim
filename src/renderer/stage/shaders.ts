@@ -1,5 +1,4 @@
-/* Sahne birimi: yükseklik 1, orta nokta (0,0), y yukarı. */
-export const noise = /* glsl */ `
+export const noise = `
   float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float hash3(vec3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
   float noise2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
@@ -8,8 +7,7 @@ export const noise = /* glsl */ `
     return mix(mix(mix(hash3(i), hash3(i + vec3(1, 0, 0)), f.x), mix(hash3(i + vec3(0, 1, 0)), hash3(i + vec3(1, 1, 0)), f.x), f.y),
                mix(mix(hash3(i + vec3(0, 0, 1)), hash3(i + vec3(1, 0, 1)), f.x), mix(hash3(i + vec3(0, 1, 1)), hash3(i + vec3(1, 1, 1)), f.x), f.y), f.z); }
 `;
-/** Kor sıcaklığı: koyu kırmızı, turuncu, sarı, beyaza yakın. HDR. */
-export const ember = /* glsl */ `
+export const ember = `
   vec3 ember(float t) {
     vec3 c = mix(vec3(.26, .012, .001), vec3(1.5, .22, .018), smoothstep(0., .4, t));
     c = mix(c, vec3(3., .98, .12), smoothstep(.35, .72, t));
@@ -17,8 +15,7 @@ export const ember = /* glsl */ `
   }
 `;
 
-/** Büyü başına sıcaklık skalası. k, SPELLS dizisindeki sıra; t soğuktan sıcağa. HDR. */
-export const tone = /* glsl */ `
+export const tone = `
   vec3 ramp(vec3 a, vec3 b, vec3 c, vec3 d, float t) {
     return mix(mix(mix(a, b, smoothstep(0., .4, t)), c, smoothstep(.35, .72, t)), d, smoothstep(.72, 1., t));
   }
@@ -31,11 +28,9 @@ export const tone = /* glsl */ `
     return ember(t);
   }
 `;
-/** Kusurlu kor çizgisi: kullanan gölgelendirici uTime, uDraw, uPower ve uPx tanımlar. */
-export const stroke = /* glsl */ `
+export const stroke = `
   const float TAU = 6.2831853;
   float heat, glow;
-  // Bir çizgi: d uzaklık, w yarı kalınlık, along çizgi boyunca konum (0..1), k ayrıntı sıklığı.
   void stroke(float d, float w, float along, float k, float seed, float strength) {
     d = abs(d);
     vec2 circle = vec2(cos(along * TAU), sin(along * TAU)) * k;
@@ -54,9 +49,9 @@ export const stroke = /* glsl */ `
   }
 `;
 
-export const fullscreenVertex = /* glsl */ `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
+export const fullscreenVertex = `out vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }`;
 
-export const discVertex = /* glsl */ `
+export const discVertex = `
   uniform vec3 uU, uV, uN; uniform vec2 uC; uniform float uR, uZ, uAspect;
   out vec2 p; out float depth;
   void main() {
@@ -69,8 +64,7 @@ export const discVertex = /* glsl */ `
   }
 `;
 
-/** Kor Mandala. Her katman kendi derinliğinde ve hızında döner; çizgiler gürültüyle incelir, kopar, yeniden tutuşur. */
-export const mandalaFragment = /* glsl */ `
+export const mandalaFragment = `
   precision highp float;
   uniform int uLayer; uniform float uTime, uDraw, uPower, uSpin, uPx, uSeed, uFlash, uMix, uFan;
   uniform float uOrderA, uOrderB;
@@ -78,8 +72,6 @@ export const mandalaFragment = /* glsl */ `
   ${noise}${ember}
   ${stroke}
   float seg(vec2 q, vec2 a, vec2 b) { vec2 e = b - a, w = q - a; return length(w - e * clamp(dot(w, e) / dot(e, e), 0., 1.)); }
-  // Uydurma bir yazı: 3x3 düğüm arasında tohumdan seçilen vuruşlar. Ayna simetrisi, rastlantıyla
-  // gerçek bir sembolün (özellikle gamalı haçın) ortaya çıkmasını engeller.
   float glyph(vec2 q, float id) {
     float d = 9.; q.x = abs(q.x);
     for (int i = 0; i < 4; i++) {
@@ -104,7 +96,6 @@ export const mandalaFragment = /* glsl */ `
   void main() {
     float r = length(p), at = atan(p.y, p.x);
     heat = 0.; glow = 0.;
-    // Isı çizgileri çok az büker.
     float warp = noise3(vec3(p * 5., uTime * .8)) - .5;
     r += warp * .005;
     if (uLayer == 0) {
@@ -117,7 +108,6 @@ export const mandalaFragment = /* glsl */ `
       if (r > .79 && r < .935) stroke(gd, .0052, f, 9., .1, 1.15);
       float ticks = 90., tx = abs(fract(f * ticks) - .5) / ticks * TAU * r;
       if (r > 1.012 && r < (mod(floor(f * ticks), 5.) < .5 ? 1.062 : 1.034)) stroke(.5 / ticks * TAU * r - tx, .003, f, 6., .2, .8);
-      // Kenardan teğet yönde savrulan alev telleri.
       if (r > .96) {
         float e = r - .985, b = a + e * 2.6;
         vec3 q = vec3(cos(b) * 4.6, sin(b) * 4.6, e * 5. - uTime * 1.7);
@@ -132,7 +122,6 @@ export const mandalaFragment = /* glsl */ `
       float f = fract((at - a) / TAU);
       stroke(r - .70, .0045, f, 4., .7, .9);
       if (r < .72) { star(q, uOrderA, .70, 1. - uMix); star(q, uOrderB, .70, uMix); }
-      // Köşelerdeki küçük halkalar.
       float n = uMix < .5 ? uOrderA : uOrderB, s = TAU / n, half_ = mod(floor(n * .5 - .01), 2.) < .5 ? .5 : 0.;
       float k = mod(atan(q.y, q.x) + s * half_, s) - s * .5; k = abs(k) - 0.;
       vec2 v = vec2(cos(k), sin(k)) * r - vec2(.70, 0.);
@@ -142,13 +131,11 @@ export const mandalaFragment = /* glsl */ `
       float f = fract((at - a) / TAU);
       stroke(r - .40, .0065, f, 3., .15, 1.3);
       stroke(r - .365, .0028, fract(-f), 3., .45, .8);
-      // İç içe geçen yaylar.
       for (float i = 0.; i < 6.; i++) {
         float t = TAU * i / 6.; vec2 c = vec2(cos(t), sin(t)) * .183;
         vec2 w = q - c;
         if (r < .37) stroke(length(w) - .183, .0032, fract(atan(w.y, w.x) / TAU), 2., i * .17, .75);
       }
-      // Yelpaze gibi açılan kısa çubuklar: ses yükseldikçe uzar.
       float n = 24., x = (fract(f * n) - .5) / n * TAU * r;
       if (r > .43 && r < .45 + uFan * .17 * (.4 + .6 * hash(vec2(floor(f * n), floor(uTime * 9.))))) stroke(x, .0042, f, 5., .3, 1.);
       glow += uFlash * exp(-r * r * 60.) * .8;
@@ -160,7 +147,7 @@ export const mandalaFragment = /* glsl */ `
   }
 `;
 
-export const bridgeVertex = /* glsl */ `
+export const bridgeVertex = `
   uniform vec2 uA, uB; uniform float uAspect; out vec2 q; out float len;
   void main() {
     vec2 d = uB - uA; len = max(1e-3, length(d)); vec2 t = d / len, n = vec2(-t.y, t.x);
@@ -168,7 +155,7 @@ export const bridgeVertex = /* glsl */ `
     vec2 s = uA + t * q.x * len + n * q.y; gl_Position = vec4(s.x * 2. / uAspect, s.y * 2., 0., 1.);
   }
 `;
-export const bridgeFragment = /* glsl */ `
+export const bridgeFragment = `
   precision highp float;
   uniform float uTime, uPower, uPx; uniform int uKinds[2]; in vec2 q; in float len; out vec4 o;
   ${noise}${ember}${tone}
@@ -187,13 +174,12 @@ export const bridgeFragment = /* glsl */ `
   }
 `;
 
-/** Parçacık fiziği tamamen GPU'da: konum/yaş ve hız iki dokuda tutulur. */
-export const simFragment = /* glsl */ `
+export const simFragment = `
   precision highp float;
   uniform sampler2D uPos, uVel; uniform float uDt, uTime, uBurst, uBridge;
   uniform vec2 uC[2], uHV[2]; uniform vec3 uU[2], uV[2]; uniform float uR[2], uRate[2], uDrawn[2], uSpinV[2], uPull[2], uSpinA[2]; uniform int uKind[2]; uniform vec2 uRope[32], uShift[2];
   in vec2 vUv; layout(location = 0) out vec4 oPos; layout(location = 1) out vec4 oVel;
-  ${noise}/*CAST*/
+  ${noise}@CAST@
   void main() {
     vec4 a = texture(uPos, vUv), v = texture(uVel, vUv);
     vec2 key = vUv * 917.3 + fract(uTime * .731) * 113.;
@@ -203,10 +189,9 @@ export const simFragment = /* glsl */ `
     if (uRate[h] <= 0.) h = 1 - h;
     bool dead = a.z >= a.w;
     bool blast = uBurst > 0. && r0 < .13 && uR[h] > .01;
-    if (dead && castBorn(key, a, v)) { /* Etkiden doğdu. */ }
+    if (dead && castBorn(key, a, v)) { }
     else if (blast || (dead && r0 < uRate[h] * uDt)) {
       float draw = uDrawn[h];
-      // Halka çizilirken kıvılcım, çizen uçtan çıkar.
       float turn = draw < .999 && r4 < .8 ? draw - .5 - (uSpinA[h] / 6.2831853) + r1 * .012 : r1;
       float an = turn * 6.2831853, ring = r2 < .72 ? 1. : (r2 < .88 ? .775 : .40);
       vec3 e3 = uU[h] * cos(an) + uV[h] * sin(an); vec2 e = e3.xy, t = uV[h].xy * cos(an) - uU[h].xy * sin(an);
@@ -223,7 +208,6 @@ export const simFragment = /* glsl */ `
       }
       int kind = uKind[h];
       if (kind == 1 && !blast) {
-        // Geçidin kenarı: bütün kıvılcımlar aynı çemberden, çok hızlı ve teğet yönde.
         a.xy = uC[h] + e * R * (1. + (r2 - .5) * .10) / max(.4, 1. - e3.z * R * .55);
         v.xy = t * sign(uSpinV[h]) * R * (2.2 + 5.2 * q) + e * R * (r4 - .35) * 2.2 + uHV[h] * .5; a.w = .22 + .8 * r4 * r4; v.z = .4 + 1.2 * q;
       } else if (kind == 2) {
@@ -253,7 +237,7 @@ export const simFragment = /* glsl */ `
     oPos = a; oVel = v;
   }
 `;
-export const sparkVertex = /* glsl */ `
+export const sparkVertex = `
   precision highp float;
   uniform sampler2D uPos, uVel; uniform int uSide; uniform float uAspect, uPx, uShutter;
   out vec2 q; out float hot; flat out int kind;
@@ -264,18 +248,17 @@ export const sparkVertex = /* glsl */ `
     if (k >= 1. || a.w <= 0.) { gl_Position = vec4(9.); return; }
     hot = pow(1. - k, .8); q = position.xy;
     float speed = length(v.xy); vec2 t = speed > 1e-4 ? v.xy / speed : vec2(1., 0.), n = vec2(-t.y, t.x);
-    // Deklanşör süresi kadar uzayan iz: hareket bulanıklığı.
     float w = max(uPx * .75, .0011 * v.z) * (.55 + .45 * hot), l = w + speed * uShutter * .5;
     vec2 s = a.xy - t * (l - w) + t * position.x * l + n * position.y * w;
     gl_Position = vec4(s.x * 2. / uAspect, s.y * 2., 0., 1.);
   }
 `;
-export const sparkFragment = /* glsl */ `
+export const sparkFragment = `
   precision highp float; in vec2 q; in float hot; flat in int kind; out vec4 o; ${ember}${tone}
   void main() { float e = (1. - q.y * q.y) * smoothstep(-1., .7, q.x) * smoothstep(1., .85, q.x); o = vec4(tone(kind, hot) * e * (.35 + hot * 1.5) * (kind == 2 || kind == 5 ? .6 : 1.), 1.); }
 `;
 
-export const maskVertex = /* glsl */ `
+export const maskVertex = `
   in vec4 seg; in vec2 rad; uniform float uAspect; out vec2 q; out vec4 s; out vec2 r;
   void main() {
     vec2 d = seg.zw - seg.xy; float l = length(d); vec2 t = l > 1e-5 ? d / l : vec2(1., 0.), n = vec2(-t.y, t.x);
@@ -283,21 +266,21 @@ export const maskVertex = /* glsl */ `
     gl_Position = vec4(q.x * 2. / uAspect, q.y * 2., 0., 1.);
   }
 `;
-export const maskFragment = /* glsl */ `
+export const maskFragment = `
   precision highp float; in vec2 q; in vec4 s; in vec2 r; out vec4 o;
   void main() { vec2 e = s.zw - s.xy, w = q - s.xy; float d = length(w - e * clamp(dot(w, e) / max(1e-7, dot(e, e)), 0., 1.)); o = vec4(smoothstep(r.x * 1.12, r.x * .78, d) * r.y); }
 `;
 
-export const trailFragment = /* glsl */ `
+export const trailFragment = `
   precision highp float; uniform sampler2D uNow, uOld; uniform vec3 uFade; in vec2 vUv; out vec4 o;
   void main() { o = vec4(max(min(texture(uNow, vUv).rgb, vec3(24.)), texture(uOld, vUv).rgb * uFade - .0004), 1.); }
 `;
-export const downFragment = /* glsl */ `
+export const downFragment = `
   precision highp float; uniform sampler2D uTex; uniform vec2 uStep; in vec2 vUv; out vec4 o;
   void main() { vec3 c = texture(uTex, vUv).rgb * 4.;
     c += texture(uTex, vUv + uStep).rgb + texture(uTex, vUv - uStep).rgb + texture(uTex, vUv + vec2(uStep.x, -uStep.y)).rgb + texture(uTex, vUv + vec2(-uStep.x, uStep.y)).rgb; o = vec4(c / 8., 1.); }
 `;
-export const upFragment = /* glsl */ `
+export const upFragment = `
   precision highp float; uniform sampler2D uTex; uniform vec2 uStep; uniform float uGain; in vec2 vUv; out vec4 o;
   void main() { vec2 s = uStep; vec3 c = vec3(0.);
     c += texture(uTex, vUv + vec2(-s.x * 2., 0.)).rgb + texture(uTex, vUv + vec2(s.x * 2., 0.)).rgb + texture(uTex, vUv + vec2(0., s.y * 2.)).rgb + texture(uTex, vUv - vec2(0., s.y * 2.)).rgb;
@@ -305,14 +288,12 @@ export const upFragment = /* glsl */ `
     o = vec4(c / 12. * uGain, 1.); }
 `;
 
-/** Kamera, büyünün ışığı, ısı kırılması ve büyünün kendisi burada birleşir. */
-export const compositeFragment = /* glsl */ `
+export const compositeFragment = `
   precision highp float;
   uniform sampler2D map, uSpell, uBloom, uWide, uMask, uField, uVeil; uniform int uShockKind; uniform float uCracked, uVeiled;
   uniform vec2 cover, uTexel; uniform vec3 uShock; uniform float presence, time, uDim, uLight, uAspect;
-  in vec2 vUv; out vec4 o; ${noise}${ember}${tone}/*CAST*/
+  in vec2 vUv; out vec4 o; ${noise}${ember}${tone}@CAST@
   float lum(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)); }
-  // Işık haritası çok küçük; kareleri görünmesin diye geniş ve yumuşak örneklenir.
   vec3 lightAt(vec2 v) { vec2 e = vec2(.022 / uAspect, .022); vec3 c = texture(uWide, v).rgb * 2.;
     c += texture(uWide, v + vec2(e.x, 0.)).rgb + texture(uWide, v - vec2(e.x, 0.)).rgb + texture(uWide, v + vec2(0., e.y)).rgb + texture(uWide, v - vec2(0., e.y)).rgb;
     e *= 1.6; c += (texture(uWide, v + e).rgb + texture(uWide, v - e).rgb + texture(uWide, v + vec2(e.x, -e.y)).rgb + texture(uWide, v + vec2(-e.x, e.y)).rgb) * .5;
@@ -325,19 +306,16 @@ export const compositeFragment = /* glsl */ `
       shock = exp(-pow((r - front) / .045, 2.)) * uShock.z;
       uv -= d / max(r, 1e-3) * shock * .05 / vec2(uAspect, 1.);
     }
-    // Sıcak hava büyünün biraz üstünde titreşir.
     float hot = min(1., lum(texture(uWide, uv - vec2(0., .05)).rgb) * 2.2);
     vec2 n = vec2(noise2(uv * vec2(uAspect, 1.) * 26. - vec2(0., time * 2.6)), noise2(uv * vec2(uAspect, 1.) * 26. + vec2(31., -time * 2.2))) - .5;
     uv += n * hot * .0085;
 
     vec4 shard = uCracked > 0. ? texture(uField, uv) : vec4(0., 0., 1., 0.);
     vec2 at = uv + shard.xy; vec3 raw = cam(at); float l = lum(raw);
-    // Camın kenarında renkler birbirinden ayrılır.
     if (shard.w > 0.) { raw = mix(raw, vec3(cam(at + shard.xy * .09).r, raw.g, cam(at - shard.xy * .09).b), shard.w); l = lum(raw); }
     vec3 c = pow(mix(vec3(l), raw, .6), vec3(1.16)) * vec3(.84, .81, .76);
     vec2 k = (vUv - .5) * vec2(1.05, 1.15);
     c *= (1. - smoothstep(.2, .86, length(k)) * .78) * mix(1., .5, uDim) * mix(1., .035, castDark) * castShade * mix(1., shard.z, shard.w);
-    // Görüntünün parlaklık eğiminden kaba bir yüzey yönü çıkarılır; ışık büyünün geldiği taraftan vurur.
     vec2 e = uTexel * 3.;
     vec2 slope = vec2(lum(cam(uv + vec2(e.x, 0.))) - lum(cam(uv - vec2(e.x, 0.))), lum(cam(uv + vec2(0., e.y))) - lum(cam(uv - vec2(0., e.y))));
     vec3 wide = lightAt(uv); wide = mix(vec3(lum(wide)), wide, .74);

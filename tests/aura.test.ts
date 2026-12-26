@@ -40,7 +40,6 @@ it('büyü değişince yenisi baştan doğar, aynı büyü bozulmaz', () => {
   a.carry('astral');
   expect(a.draw).toBe(0);
   run(120);
-  // Astral kopya elden belirgin ama sınırlı uzaklaşır, sağ elde sağa ve yukarı.
   expect(a.shift[0]).toBeGreaterThan(a.size * 0.3);
   expect(a.shift[1]).toBeGreaterThan(0);
   expect(Math.hypot(...a.shift)).toBeLessThan(a.size * 3);

@@ -1,18 +1,14 @@
-/** Çizilen işaretler ve el hareketleri. */
 export const SIGNS = ['circle', 'triangle', 'zigzag', 'spiral', 'wave', 'infinity', 'square', 'heart', 'hourglass', 'vee', 'flick', 'push'] as const;
 export type SignId = (typeof SIGNS)[number];
-/** Sıra önemlidir: gölgelendiriciler etkiyi bu dizideki yeriyle tanır. */
 export const CASTS = ['ring', 'flame', 'lightning', 'vortex', 'ripple', 'clock', 'dark', 'force', 'cube', 'blossom', 'sand', 'wings'] as const;
 export type CastId = (typeof CASTS)[number];
 export type CastChoice = CastId | 'none';
 export const CAST_CHOICES: readonly CastChoice[] = [...CASTS, 'none'];
 export type CastMap = Record<SignId, CastChoice>;
 export const DEFAULT_CASTS: CastMap = { circle: 'ring', triangle: 'flame', zigzag: 'lightning', spiral: 'vortex', wave: 'ripple', infinity: 'clock', square: 'cube', heart: 'blossom', hourglass: 'sand', vee: 'wings', flick: 'dark', push: 'force' };
-/** Etkinin süresi, saniye. */
 export const CAST_SECONDS: Record<CastId, number> = { ring: 2.6, flame: 3.2, lightning: 1.5, vortex: 3.4, ripple: 2.8, clock: 3.2, dark: 5, force: 1.3, cube: 3.6, blossom: 3.2, sand: 3.6, wings: 3.4 };
 
 export type Path = [number, number][];
-/** Her işaretin örnek çizimi; tanıma şablonları da arayüzdeki simgeler de buradan çıkar. y aşağı. */
 export function trace(sign: SignId, o: { start?: number; turn?: number; reverse?: boolean; flip?: boolean } = {}): Path {
   const n = 64; const { start = 0, turn = 1 } = o; let p: Path;
   const at = (f: (k: number) => [number, number]): Path => Array.from({ length: n }, (_, i) => f(i / (n - 1)));

@@ -3,7 +3,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { CSP, isLocalRequest } from '../shared/security';
 
-const ORIGIN = 'app://airpiano';
+const ORIGIN = 'app://tilsim';
 const ROOT = join(__dirname, '..', 'renderer');
 const MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css',
@@ -13,12 +13,10 @@ const MIME: Record<string, string> = {
 protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } },
 ]);
-// Üçüncü kat: hiçbir alan adı çözülemez.
 app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 
-/** Otomatik denemeler kullanıcının ekranına pencere açmaz ve odağı çalmaz. */
 const OFFSCREEN = app.commandLine.hasSwitch('offscreen-test');
 if (OFFSCREEN) app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
@@ -61,7 +59,7 @@ function createWindow(): void {
   win = new BrowserWindow({
     width: 1440, height: 860, minWidth: 1180, minHeight: 700, show: false,
     ...(OFFSCREEN ? { x: -4000, y: 0, skipTaskbar: true, focusable: false } : {}),
-    backgroundColor: '#131415', title: 'Hava Piyanosu',
+    backgroundColor: '#131415', title: 'Tılsım',
     titleBarStyle: 'hidden', titleBarOverlay: { color: '#1b1c1d', symbolColor: '#a9a59b', height: 43 },
     webPreferences: {
       preload: join(__dirname, 'preload.cjs'),
@@ -95,7 +93,6 @@ if (!app.requestSingleInstanceLock()) {
     ipcMain.handle('open-camera-settings', () => shell.openExternal('ms-settings:privacy-webcam'));
     ipcMain.handle('save-wav', async (event, name: unknown, bytes: unknown) => {
       if (!event.senderFrame?.url.startsWith(ORIGIN) || !win || typeof name !== 'string' || !(bytes instanceof Uint8Array)) return 'failed';
-      // Yol yalnızca kullanıcının pencerede seçtiği yerden gelir, sayfadan değil.
       const { canceled, filePath } = await dialog.showSaveDialog(win, {
         defaultPath: join(app.getPath('music'), name.replace(/[^\p{L}\p{N} ._-]/gu, '')), filters: [{ name: 'WAV', extensions: ['wav'] }],
       });

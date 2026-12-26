@@ -1,16 +1,14 @@
-// Takip süresini GPU ve CPU için, sahne çizimi açıkken ölçer. Kullanım: node scripts/bench-tracking.mjs <video.y4m>
 import { _electron } from 'playwright-core';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-// İşlemci ısınınca yavaşlar; her ölçümün başında ve sonunda sabit bir işin süresi yazılır ki sonuçlar karşılaştırılabilsin.
 const spin = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e7; i++) x += Math.sqrt(i); return Math.round(performance.now() - t) + (x < 0 ? 1 : 0); };
 const speed = () => { spin(); return Math.min(spin(), spin()); };
 for (const spec of (process.argv[3] ?? 'GPU,CPU').split(',')) {
   const [delegate, quality = 'medium', spell = 'mandala'] = spec.split(':');
   await new Promise((r) => setTimeout(r, 9000));
   const before = speed();
-  const dir = mkdtempSync(join(tmpdir(), 'airpiano-'));
+  const dir = mkdtempSync(join(tmpdir(), 'tilsim-'));
   const app = await _electron.launch({ args: ['.', `--user-data-dir=${dir}`, '--offscreen-test', '--mute-audio', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${process.argv[2]}`] });
   const p = await app.firstWindow();
   await p.evaluate(([d, q, s]) => { localStorage.setItem('delegate', d); localStorage.setItem('settings.v2', JSON.stringify(q === 'off' ? { spellLeft: 'off', spellRight: 'off' } : { quality: q, spellLeft: s, spellRight: s })); }, [delegate, quality, spell]);

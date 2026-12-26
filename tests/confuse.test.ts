@@ -3,7 +3,6 @@ import { type Path, SIGNS, trace } from '../src/shared/casts';
 import { read } from '../src/renderer/tracking/sigils';
 const DRAWN = SIGNS.filter((s) => s !== 'flick' && s !== 'push');
 const random = (seed: number) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 2 ** 32; };
-/** Gerçeğe yakın zorluk: yuvarlanmış köşe, eğiklik, bozuk oran, titreme, önce ve sonra gezinme. */
 function real(p: Path, r: () => number): Path {
   let q = p; const soft = 1 + Math.floor(r() * 3);
   for (let k = 0; k < soft; k++) q = q.map((c, i) => { const a = q[Math.max(0, i - 1)]!; const b = q[Math.min(q.length - 1, i + 1)]!; return [(a[0] + c[0] + b[0]) / 3, (a[1] + c[1] + b[1]) / 3]; });

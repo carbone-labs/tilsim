@@ -1,8 +1,6 @@
-/** Model içeride 192 ve 224 piksellik karelerle çalışır; büyük kareyi okumak boşa zaman. */
 export const WORK_WIDTH = 480;
 type Layout = readonly { offset: number; stride: number }[];
 
-/** Kameranın ham YUV karesini doğrudan küçük RGBA kareye çevirir. Tuvalden geri okumak bunun on katı sürer. */
 export function fromYuv(src: Uint8Array, layout: Layout, packed: boolean, width: number, height: number, full: boolean): ImageData {
   const w = WORK_WIDTH; const h = Math.round((w * height) / width / 2) * 2; const out = new Uint32Array(w * h);
   const [Y, U, V] = layout; const k = full ? 256 : 298; const base = full ? 0 : 16; const [ub, ug, vg, vr_] = full ? [454, 88, 183, 359] : [517, 100, 208, 409];
@@ -20,7 +18,6 @@ export function fromYuv(src: Uint8Array, layout: Layout, packed: boolean, width:
   return new ImageData(new Uint8ClampedArray(out.buffer), w, h);
 }
 
-/** Kareyi küçültür. Bilinmeyen biçimlerde tuval yoluna düşer. */
 export class Shrinker {
   private buffer = new Uint8Array(0);
   private canvas = new OffscreenCanvas(WORK_WIDTH, 270);
@@ -31,7 +28,7 @@ export class Shrinker {
       const size = frame.allocationSize();
       if (this.buffer.length < size) this.buffer = new Uint8Array(size);
       return fromYuv(this.buffer, await frame.copyTo(this.buffer), format === 'NV12', w, h, frame.colorSpace.fullRange === true);
-    } catch { /* tuvalden oku */ }
+    } catch { }
     const height = Math.round((WORK_WIDTH * h) / w / 2) * 2;
     if (this.canvas.height !== height) this.canvas.height = height;
     this.pen.drawImage(frame, 0, 0, WORK_WIDTH, height);

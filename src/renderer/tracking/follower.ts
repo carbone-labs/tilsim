@@ -2,22 +2,16 @@ import type { Point } from '../../shared/types';
 import { apply, carry, type Pyramid, type Shift, type Step } from './flow';
 import { palmOf, type RawHand } from './hands';
 
-interface Slot { hand: RawHand; at: number; misses: number; shift: Shift; /** Kare numarasına göre, o kareye gelirken yapılan hareket. */ steps: Map<number, Step | null> }
+interface Slot { hand: RawHand; at: number; misses: number; shift: Shift; steps: Map<number, Step | null> }
 interface Moment { id: number; seconds: number; view: Pyramid }
 export interface Followed extends RawHand { at: number }
 const HISTORY = 16;
-/** Akış elle birlikte bu kadar süre yalnız gidebilir; model doğrulamazsa el bırakılır. */
 const ALONE = 0.45;
 
-/**
- * İki yuva, her birinde en çok bir el. Model sonuçları geç gelir: ait oldukları kareden bugüne,
- * saklanan kareler üzerinden taşınırlar. Böylece konum her kamera karesinde güncellenir.
- */
 export class Follower {
   private slots: [Slot | null, Slot | null] = [null, null];
   private history: Moment[] = [];
 
-  /** Yeni kamera karesi: elde olan eller bu kareye taşınır. */
   frame(id: number, seconds: number, view: Pyramid): void {
     const last = this.history.at(-1);
     if (last && last.view[0]!.w !== view[0]!.w) { this.history = []; this.slots = [null, null]; }
@@ -39,19 +33,16 @@ export class Follower {
     if (r) s.hand = { ...s.hand, landmarks: r.landmarks };
   }
 
-  /** Yuvanın modeli, id numaralı kare için sonucunu bildirdi. */
   result(slot: 0 | 1, id: number, hand: RawHand | null): void {
     const start = this.history.findIndex((m) => m.id === id);
     if (start < 0) return;
     const old = this.slots[slot];
     if (!hand) {
-      // Hızlı harekette tek karelik kayıp olağandır; ikincisinde el gerçekten gitmiştir.
       if (old && ++old.misses >= 2) this.slots[slot] = null;
       return;
     }
     const fresh: Slot = { hand, at: this.history[start]!.seconds, misses: 0, shift: old?.shift ?? { dx: 0, dy: 0 }, steps: old?.steps ?? new Map() };
     for (let i = start; i + 1 < this.history.length; i++) {
-      // El zaten izleniyorsa o karelerdeki hareketi bilinir; görüntü yeniden taranmaz.
       const next = this.history[i + 1]!; const step = old?.steps.get(next.id);
       if (step) fresh.hand = { ...fresh.hand, landmarks: apply(step, fresh.hand.landmarks) };
       else if (step === undefined) this.move(fresh, this.history[i]!.view, next.view, next.id);
@@ -59,7 +50,6 @@ export class Follower {
     const other = this.slots[1 - slot];
     if (other) {
       const a = palmOf(fresh.hand.landmarks); const b = palmOf(other.hand.landmarks); const size = span(other.hand.landmarks);
-      // İki model aynı eli bulduysa eski sahibi korur.
       if (Math.hypot(a.x - b.x, a.y - b.y) < size * 0.35) { if (old) this.slots[slot] = null; return; }
     }
     this.slots[slot] = fresh;
@@ -67,7 +57,6 @@ export class Follower {
 
   get hands(): Followed[] { return this.slots.flatMap((s) => (s ? [{ ...s.hand, at: s.at }] : [])); }
   has(slot: 0 | 1) { return !!this.slots[slot]; }
-  /** Öteki elin kapladığı alan: bu yuvanın modeline kapatılır ki aynı eli bulmasın. */
   block(slot: 0 | 1): { x0: number; y0: number; x1: number; y1: number } | null {
     const other = this.slots[1 - slot];
     if (!other) return null;

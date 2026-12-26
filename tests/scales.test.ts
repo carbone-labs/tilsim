@@ -12,7 +12,7 @@ describe('gama oturtma', () => {
     for (const g of [0.3, 0.6, 1]) for (let m = 48; m < 60; m += 0.01) {
       const d = snapPitch(m + 0.01, 9, 'pentatonic', g) - snapPitch(m, 9, 'pentatonic', g);
       expect(d).toBeGreaterThanOrEqual(-1e-9);
-      expect(d).toBeLessThan(0.16); // tam güçte bile sıçrama yok: eğim en çok 15
+      expect(d).toBeLessThan(0.16);
     }
   });
   it('akor gamın içinden kurulur', () => { expect([above(60, 2, 0, 'major'), above(60, 4, 0, 'major')]).toEqual([64, 67]); expect(above(69, 2, 9, 'minor')).toBe(72); });

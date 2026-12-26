@@ -5,7 +5,6 @@ import type { SynthCommand, SynthEvent } from './synth.worklet';
 import { encodeWav } from './wav';
 import workletUrl from './synth.worklet.ts?worker&url';
 
-/** 8 GB bellekli bir bilgisayarı zorlamasın: 15 dakika, yaklaşık 170 MB. */
 export const MAX_RECORD_SECONDS = 900;
 
 export class AudioEngine {

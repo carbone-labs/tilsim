@@ -4,10 +4,8 @@ const TAU = 2 * Math.PI;
 const smooth = (a: number, b: number, x: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 interface Tone { ratio: number; level: number; from: number; decay: number; rise: number; pan: number; bend: number }
 const tone = (ratio: number, level: number, from: number, decay: number, rise = 0.004, pan = 0, bend = 0): Tone => ({ ratio, level, from, decay, rise, pan, bend });
-/** Gürültü katmanı: t anında süzgeç frekansı, rezonans genişliği ve yükseklik. */
 interface Recipe { long: number; tones: Tone[]; noise: (t: number, r: () => number) => [hz: number, width: number, level: number]; pan?: (t: number) => number }
 
-/** Bütün etki sesleri burada hesaplanır; örnek kayıt kullanılmaz. Tonlar çalan notaya akortludur. */
 export const RECIPES: Record<CastId, Recipe> = {
   ring: { long: 2.6, tones: [1, 1.5, 2, 3, 4].map((r, i) => tone(r, 0.15 / (1 + i * 0.3), i * 0.075, 0.9, 0.02, i % 2 ? 0.5 : -0.5)), noise: (t) => [500 + 3800 * smooth(0, 0.7, t), 0.7, 0.55 * smooth(0, 0.35, t) * Math.exp(-Math.max(0, t - 0.35) * 2.2)], pan: (t) => Math.sin(t * 9) * 0.7 },
   flame: { long: 3.2, tones: [tone(0.25, 0.2, 0, 1.4, 0.25), tone(0.5, 0.1, 0.1, 1.1, 0.3)], noise: (t, r) => [r() < 0.0006 ? 5200 : 260 + 380 * smooth(0, 0.5, t), 1.5, 1.3 * smooth(0, 0.3, t) * smooth(3.2, 1.4, t)] },
@@ -23,7 +21,6 @@ export const RECIPES: Record<CastId, Recipe> = {
   force: { long: 1.6, tones: [tone(0.25, 0.42, 0, 0.35, 0.003, 0, -1), tone(0.5, 0.2, 0, 0.22, 0.003, 0, -1.4)], noise: (t) => [200 + 2400 * Math.exp(-t * 5), 1.1, 1.1 * smooth(0, 0.03, t) * Math.exp(-t * 4.2)] },
 };
 
-/** Tek atımlık etki sesi. Sonu yumuşak kapanır, tıklama bırakmaz. */
 export class CastVoice {
   private recipe: Recipe | null = null; private t = 0; private hz = 220; private phases: number[] = []; private s = new Float64Array(2); private seed = 99991;
   constructor(private rate: number) {}

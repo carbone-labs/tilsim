@@ -20,9 +20,7 @@ const BONES: [number, number, number][] = [
   [0, 5, 1.7], [0, 9, 1.7], [0, 13, 1.7], [0, 17, 1.7], [5, 17, 1.4], [0, 1, 1.3], [1, 2, 1.25], [2, 3, 1.05], [3, 4, 0.9],
   [5, 6, 1], [6, 7, 0.9], [7, 8, 0.8], [9, 10, 1], [10, 11, 0.9], [11, 12, 0.8], [13, 14, 0.95], [14, 15, 0.85], [15, 16, 0.75], [17, 18, 0.85], [18, 19, 0.75], [19, 20, 0.7],
 ];
-/** Elin büyüyü ne kadar örttüğü. Geçit elin arkasındadır; belirtilmeyenler elin önünde durur. */
 const COVER: Partial<Record<SpellId, number>> = { portal: 0.96, smoke: 0.5, mirror: 0.45, whip: 0.1, astral: 0.12 };
-/** Büyünün arka planı ne kadar kararttığı. */
 const DIM: Record<SpellId, number> = { mandala: 1, portal: 0.95, mirror: 0.45, whip: 0.95, rings: 0.9, astral: 0.9, smoke: 0.55 };
 const RATE: Record<SpellId, number> = { mandala: 1, portal: 1.9, mirror: 0.3, whip: 0.7, rings: 0.18, astral: 0.12, smoke: 0.1 };
 const SPIN = { mandala: [1, -1.35, 2.1], rings: [1.5, -2.2, 1.1] };
@@ -38,13 +36,11 @@ function shader(vertexShader: string, fragmentShader: string, uniforms: Uniforms
 }
 
 type Part = Mesh<BufferGeometry, ShaderMaterial>;
-/** Bir elin bütün büyülerinin parçaları; yalnızca taşınan büyününkiler çizilir. */
 interface Rig { aura: Aura; mandala: Part[]; rings: Part[]; rim: Part; window: Part; glint: Part; shards: Part; core: Part; whip: Part; whipPoints: BufferAttribute }
 const two = <T>(make: () => T): [T, T] => [make(), make()];
 const v2s = () => two(() => new Vector2());
 
 const INK = 160;
-/** Çizilen işaretin izi: çizilirken büyür, tanınınca parlayıp söner, tanınmazsa sessizce kaybolur. */
 interface Ink { mesh: Part; points: BufferAttribute; info: BufferAttribute; path: V2[]; tip: V2 | null; flare: number; fade: number; live: boolean }
 function inkMesh(): Pick<Ink, 'mesh' | 'points' | 'info'> {
   const geometry = new BufferGeometry(); const index: number[] = [];
@@ -81,11 +77,11 @@ export class Stage {
   private passMesh = new Mesh<BufferGeometry, ShaderMaterial>(this.quad);
   private spellScene = new Scene();
   private maskScene = new Scene();
-  private composite = shader(glsl.fullscreenVertex, glsl.compositeFragment.replace('/*CAST*/', castBend), u({
+  private composite = shader(glsl.fullscreenVertex, glsl.compositeFragment.replace('@CAST@', castBend), u({
     map: null, uSpell: null, uBloom: null, uWide: null, uMask: null, cover: new Vector2(1, 1), uTexel: new Vector2(), uShock: new Vector3(), presence: 0, time: 0, uDim: 0, uLight: 1, uAspect: 1,
     uField: null, uVeil: null, uShockKind: 0, uCracked: 0, uVeiled: 0, uCK: [-1, -1], uCA: two(() => new Vector4()), uCT: [0, 0],
   }));
-  private sim = shader(glsl.fullscreenVertex, glsl.simFragment.replace('/*CAST*/', castSpawn), u({
+  private sim = shader(glsl.fullscreenVertex, glsl.simFragment.replace('@CAST@', castSpawn), u({
     uPos: null, uVel: null, uDt: 0, uTime: 0, uBurst: 0, uBridge: 0, uC: [new Vector2(), new Vector2()], uHV: [new Vector2(), new Vector2()],
     uU: [new Vector3(), new Vector3()], uV: [new Vector3(), new Vector3()], uR: [0, 0], uRate: [0, 0], uDrawn: [0, 0], uSpinV: [0, 0], uPull: [0, 0], uSpinA: [0, 0],
     uKind: [0, 0], uRope: Array.from({ length: 32 }, () => new Vector2()), uShift: v2s(), uE: Array.from({ length: 4 }, () => new Vector4()), uEK: [0, 0, 0, 0], uAspect: 1,
@@ -119,7 +115,6 @@ export class Stage {
     project: shader(glsl.fullscreenVertex, magic.projectFragment, u({ uPressure: null, uVelocity: null, uCell: new Vector2() })),
     dye: shader(glsl.fullscreenVertex, magic.dyeFragment, u({ uVelocity: null, uDye: null, uGhost: null, uDt: 0, uTime: 0, uAspect: 1, ...this.hands2 })),
   });
-  /** Son dumanın dağılması için kalan süre. */
   private smoking = 0;
   private sparkGeometry = new InstancedBufferGeometry();
   private segs = new InstancedBufferAttribute(new Float32Array((BONES.length + 1) * 2 * 4), 4).setUsage(DynamicDrawUsage);
@@ -183,12 +178,11 @@ export class Stage {
     this.warmUp();
   }
   private warm: (() => void)[] = [];
-  /** Sürücü bir programı asıl ilk çizimde derler (2 saniyeye varan donma). Hepsi yükleme sırasında, kare başına bir tane çizdirilir. */
   private warmUp(): void {
     const targets: [Scene, () => WebGLRenderTarget][] = [[this.spellScene, () => this.spellTarget], [this.veilScene, () => this.veilTarget], [this.fieldScene, () => this.fieldTarget], [this.ghostScene, () => this.ghostTarget], [this.maskScene, () => this.maskTarget]];
     const seen = new Set<string>();
     for (const [scene, target] of targets) for (const mesh of scene.children as Part[]) {
-      if (seen.has(mesh.material.fragmentShader)) continue; // Aynı kaynak aynı programı paylaşır.
+      if (seen.has(mesh.material.fragmentShader)) continue;
       seen.add(mesh.material.fragmentShader);
       this.warm.push(() => {
         const shown = scene.children.map((m) => m.visible);
@@ -207,7 +201,6 @@ export class Stage {
 
   private get aspect() { const c = this.renderer.domElement; return c.width / Math.max(1, c.height); }
 
-  /** Boyut veya kalite değişince ara dokuları kurar. */
   build(): void {
     const host = this.renderer.domElement.parentElement!;
     const { clientWidth: w, clientHeight: h } = host;
@@ -227,7 +220,6 @@ export class Stage {
       this.maskTarget = new WebGLRenderTarget(Math.round(sw / 2), Math.round(sh / 2), { depthBuffer: false });
       this.veilTarget = hdr(sw * 0.75, sh * 0.75);
       this.fieldTarget = hdr(sw, sh);
-      // Komşu parçaların kayması birbirine karışmasın.
       this.fieldTarget.texture.minFilter = this.fieldTarget.texture.magFilter = NearestFilter;
       this.ghostTarget = new WebGLRenderTarget(Math.round(sw / 2), Math.round(sh / 2), { depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
       if (this.fluidQuality !== this.settings.quality) { this.fluid.build(this.settings.quality); this.fluidQuality = this.settings.quality; this.smoking = 0; }
@@ -255,7 +247,6 @@ export class Stage {
     this.build();
   }
 
-  /** Kamera koordinatı (0..1) kırpılmış sahnede nereye düşüyor? */
   toView(x: number, y: number) { return { x: (x - 0.5) / this.cover.x + 0.5, y: (y - 0.5) / this.cover.y + 0.5 }; }
 
   setHands(hands: HandState[], now: number): void {
@@ -272,13 +263,12 @@ export class Stage {
       if (!hand || !spell) { this.auras[side].see(null, now); continue; }
       const { input, points } = toInput(hand, project);
       this.auras[side].see(input, now, points);
-      // Avuç kameraya bakarken büyü elin önündedir; el dönünce parmaklar büyünün önüne geçer.
       const cover = COVER[spell] ?? 0.28 + 0.67 * Math.min(1, Math.max(0, 0.5 - input.facing * 1.4));
       for (const [a, b, w] of BONES) {
         this.segs.setXYZW(n, points[a]![0], points[a]![1], points[b]![0], points[b]![1]);
         this.rads.setXY(n++, input.size * 0.115 * w, cover);
       }
-      if (spell === 'portal' || spell === 'rings') { // Ön kol da büyünün önünde ya da içinde kalır.
+      if (spell === 'portal' || spell === 'rings') {
         const [x, y] = points[0]!; const k = input.size * 2.6;
         this.segs.setXYZW(n, x, y, x - input.v[0] * k, y - input.v[1] * k);
         this.rads.setXY(n++, input.size * 0.27, cover);
@@ -294,10 +284,8 @@ export class Stage {
     for (const a of Object.values(this.auras)) a.burst();
   }
 
-  /** Kamera koordinatındaki nokta, sahne biriminde. */
   private toScene([x, y]: V2): V2 { const v = this.toView(x, y); return [(v.x - 0.5) * this.aspect, 0.5 - v.y]; }
 
-  /** Çizilmekte olan işaretler; takip karesi başına bir kez gelir. */
   setStrokes(strokes: Strokes): void {
     for (const side of ['left', 'right'] as const) {
       const ink = this.inks[side]; const path = strokes[side];
@@ -307,11 +295,9 @@ export class Stage {
     }
   }
 
-  /** Bir büyü etkisi başlatır. at kamera koordinatı; path verilirse çizilen iz parlayarak söner. */
   cast(id: CastId | null, at: { x: number; y: number; size: number; paths?: Strokes }): void {
     for (const side of ['left', 'right'] as const) { const path = at.paths?.[side]; if (!path?.length) continue; const ink = this.inks[side]; ink.path = path.map((p) => this.toScene(p)); ink.live = false; ink.flare = id ? 1 : 0.2; ink.fade = 1; }
     if (!id) return;
-    // Aynı etki yeniden başlar; yoksa en eski yuva kullanılır.
     const kind = CASTS.indexOf(id); const left = (c: Cast) => (c.kind < 0 ? -1 : c.kind === kind ? -0.5 : c.long - c.t);
     const slot = left(this.casts[0]!) <= left(this.casts[1]!) ? this.casts[0]! : this.casts[1]!;
     const other = this.casts.find((c) => c !== slot && c.kind === kind); if (other) other.kind = -1;
@@ -338,7 +324,6 @@ export class Stage {
       emit[2 + i]!.set(ink.tip?.[0] ?? 0, ink.tip?.[1] ?? 0, 0.1, ink.live ? this.settings.sparks * 0.5 : 0); kinds[2 + i] = 20 + tone;
       ink.mesh.visible = ink.fade > 0 && ink.path.length > 2;
       if (!ink.mesh.visible) return;
-      // Köşeleri yumuşat, tampona sığacak kadar seyrelt.
       const step = Math.max(1, (ink.path.length - 1) / (INK - 1)); const n = Math.min(INK, Math.floor((ink.path.length - 1) / step) + 1);
       const at = (k: number): V2 => { const j = Math.min(ink.path.length - 1, Math.max(0, Math.round(k * step))); const a = ink.path[Math.max(0, j - 1)]!; const b = ink.path[j]!; const d = ink.path[Math.min(ink.path.length - 1, j + 1)]!; return [(a[0] + 2 * b[0] + d[0]) / 4, (a[1] + 2 * b[1] + d[1]) / 4]; };
       const half = 0.017 * (1 + 0.5 * ink.flare);
@@ -357,7 +342,6 @@ export class Stage {
     this.renderer.render(this.pass, this.camera);
   }
 
-  /** Astral kopyayı ve elin geçmiş anlarını kanal kanal siluete çevirir. */
   private drawGhosts(now: number): boolean {
     let n = 0;
     const amount = this.echo.uniforms.uAmount!.value as Vector4;
@@ -373,7 +357,6 @@ export class Stage {
       };
       const visible = aura.life * (0.55 + 0.6 * aura.power);
       if (aura.spell === 'rings') {
-        // Duran elin izi üstüne biner; yalnızca hareket ederken görünür.
         for (const [i, delay] of [0.2, 0.45].entries()) {
           const old = aura.ago(delay, now); const far = Math.hypot(old[9]![0] - aura.points[9]![0], old[9]![1] - aura.points[9]![1]);
           draw(old, i, (p) => p, aura.size * 0.9);
@@ -409,7 +392,6 @@ export class Stage {
   private placeRings(rig: Rig, time: number, px: number): void {
     const { aura } = rig; const { u, v, n } = aura;
     rig.rings.forEach((mesh, i) => {
-      // Her halkanın düzlemi ön kola dik, ama kendi yönünde yatık: eksenler ağır ağır yalpalar.
       const turn = i * 2.1 + aura.spin * [0.35, -0.28, 0.22][i]!; const lean = [0.42, 0.62, 0.5][i]!; const s = Math.sin(lean); const c = Math.cos(lean);
       const mix = (a: V3, p: number, b: V3, q: number): V3 => [a[0] * p + b[0] * q, a[1] * p + b[1] * q, a[2] * p + b[2] * q];
       const side = mix(u, Math.cos(turn), n, Math.sin(turn)); const other = mix(u, -Math.sin(turn), n, Math.cos(turn));
@@ -423,7 +405,6 @@ export class Stage {
   private placeWhip(rig: Rig, time: number, px: number): void {
     const { aura, whip, whipPoints } = rig; const { pos, strands, length } = aura.rope;
     const info = whip.geometry.getAttribute('info') as BufferAttribute;
-    // Perde, ipte duran dalganın boğum sayısını belirler; ses yüksekliği genliğini.
     const lobes = 2 + this.pitch * 6; const swing = length * 0.028 * aura.power;
     let n = 0;
     for (const [id, s] of strands.entries()) for (let i = 0; i < s.count; i++) {
@@ -453,7 +434,6 @@ export class Stage {
     this.seen = frames;
     const c = this.composite.uniforms;
     c.presence!.value += ((live ? 1 : 0) - c.presence!.value) * 0.08;
-    // Büyü yokken ve kamera yeni kare vermemişken ekran kartını takibe bırak.
     if (this.quiet > 2.5 && !fresh) return;
 
     const aspect = this.aspect;
@@ -470,7 +450,6 @@ export class Stage {
       (p.uKind!.value as number[])[i] = w.uKind[i]!;
       (p.uShift!.value as Vector2[])[i]!.set(...a.shift);
       if (a.spell === 'whip') for (let n = 0; n < 16; n++) {
-        // İlk 12 nokta gövdeye yayılır, son dördü çatalların ucudur.
         const at = n < 12 ? Math.round((n / 11) * 25) : a.rope.strands[1 + ((n - 12) % 3)]!.start + (n < 15 ? 8 : 6);
         (p.uRope!.value as Vector2[])[i * 16 + n]!.set(a.rope.pos[at * 2]!, a.rope.pos[at * 2 + 1]!);
       }
@@ -569,7 +548,6 @@ export class Stage {
       source = m.texture;
       size = [m.width, m.height];
     }
-    // Geniş katman ışık haritasıdır; geri kalanlar üst üste toplanıp parlama olur.
     for (let i = LEVELS - 1; i > 0; i--) {
       const m = this.mips[i]!;
       this.up.uniforms.uTex!.value = m.texture;

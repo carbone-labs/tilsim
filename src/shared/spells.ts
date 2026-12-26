@@ -1,9 +1,7 @@
 import type { InstrumentId } from './instruments';
 
-/** Sıra önemlidir: gölgelendiriciler büyüyü bu dizideki yeriyle tanır. */
 export const SPELLS = ['mandala', 'portal', 'mirror', 'whip', 'rings', 'astral', 'smoke'] as const;
 export type SpellId = (typeof SPELLS)[number];
-/** bound: büyüyü çalan ses seçer. */
 export type SpellChoice = SpellId | 'bound' | 'off';
 export const SPELL_CHOICES: readonly SpellChoice[] = ['bound', ...SPELLS, 'off'];
 

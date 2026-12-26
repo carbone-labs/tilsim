@@ -1,6 +1,5 @@
 import type { Point } from '../../shared/types';
 
-/** Gri görüntü piramidi: her kat bir öncekinin yarısıdır. */
 export interface Plane { w: number; h: number; d: Uint8Array }
 export type Pyramid = Plane[];
 const LEVELS = 4;
@@ -10,7 +9,6 @@ const halve = ({ w, h, d }: Plane): Plane => {
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * 2 * w + x * 2; o[y * W + x] = (d[i]! + d[i + 1]! + d[i + w]! + d[i + w + 1]! + 2) >> 2; }
   return { w: W, h: H, d: o };
 };
-/** RGBA kareden yarı boyda gri piramit. */
 export function pyramid(rgba: Uint8ClampedArray, width: number, height: number): Pyramid {
   const w = width >> 1; const h = height >> 1; const d = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -24,7 +22,6 @@ export function pyramid(rgba: Uint8ClampedArray, width: number, height: number):
 
 const R = 3; const N = (2 * R + 1) ** 2;
 const patch = new Float32Array(N); const gx = new Float32Array(N); const gy = new Float32Array(N);
-/** Bir noktanın iki kare arasındaki kaymasını kaba kattan inceye doğru bulur (Lucas-Kanade). Piksel, en ince kat. */
 function follow(a: Pyramid, b: Pyramid, x: number, y: number, guess: [number, number]): [number, number, number] | null {
   let dx = guess[0] / 2 ** (LEVELS - 1); let dy = guess[1] / 2 ** (LEVELS - 1); let error = 99;
   for (let level = LEVELS - 1; level >= 0; level--) {
@@ -40,7 +37,6 @@ function follow(a: Pyramid, b: Pyramid, x: number, y: number, guess: [number, nu
       const u = (gx[n] = (at(o + 1) - at(o - 1)) / 2); const v = (gy[n] = (at(o + w) - at(o - w)) / 2);
       xx += u * u; yy += v * v; xy += u * v;
     }
-    // Düz ya da tek yönlü çizgiden oluşan yama kaymayı belirleyemez.
     if ((xx + yy - Math.hypot(xx - yy, 2 * xy)) / 2 < N * 1.2) { if (level) continue; return null; }
     const det = xx * yy - xy * xy;
     for (let step = 0; step < 6; step++) {
@@ -64,13 +60,8 @@ const median = (v: number[]) => v.sort((p, q) => p - q)[v.length >> 1]!;
 const INNER = [5, 9, 13, 17].flatMap((i) => [0.35, 0.65, 0.9].map((k) => [i, k] as const));
 
 export interface Shift { dx: number; dy: number }
-/** Bir karelik benzerlik dönüşümü: merkez çevresinde dönme ve büyüme, ardından kayma. Piksel, en ince kat. */
 export interface Step { cx: number; cy: number; dx: number; dy: number; c: number; s: number; w: number; h: number }
 export const apply = (k: Step, landmarks: Point[]): Point[] => landmarks.map((p) => { const u = p.x * k.w - k.cx; const v = p.y * k.h - k.cy; return { x: (k.cx + k.dx + k.c * u - k.s * v) / k.w, y: (k.cy + k.dy + k.s * u + k.c * v) / k.h, z: p.z }; });
-/**
- * Eli bir kareden ötekine taşır. Model her kareye yetişemez; aradaki karelerde elin konumu, dönüşü ve boyu
- * görüntü hareketinden bulunur. Parmakların açılıp kapanması buradan okunmaz, onu yalnızca model söyler.
- */
 export function carry(a: Pyramid, b: Pyramid, landmarks: Point[], guess: Shift = { dx: 0, dy: 0 }): { landmarks: Point[]; shift: Shift; step: Step } | null {
   const { w, h } = a[0]!; const wrist = landmarks[0]!;
   const points = [...landmarks, ...INNER.map(([i, k]) => ({ x: wrist.x + (landmarks[i]!.x - wrist.x) * k, y: wrist.y + (landmarks[i]!.y - wrist.y) * k }))];
@@ -80,7 +71,6 @@ export function carry(a: Pyramid, b: Pyramid, landmarks: Point[], guess: Shift =
     if (r) found.push({ x, y, dx: r[0], dy: r[1] });
   }
   if (found.length < 6) return null;
-  // Arka plana takılan noktalar ayıklanır: önce ortancaya, sonra benzerlik dönüşümüne uymayanlar.
   const mx = median(found.map((f) => f.dx)); const my = median(found.map((f) => f.dy));
   const tight = Math.max(1.5, Math.hypot(mx, my) * 0.35);
   found = found.filter((f) => Math.hypot(f.dx - mx, f.dy - my) < tight);
@@ -90,7 +80,6 @@ export function carry(a: Pyramid, b: Pyramid, landmarks: Point[], guess: Shift =
   let s = 0; let c = 0; let q = 0;
   for (const f of found) { const u = f.x - cx; const v = f.y - cy; const U = u + f.dx - dx; const V = v + f.dy - dy; c += u * U + v * V; s += u * V - v * U; q += u * u + v * v; }
   c = q ? c / q : 1; s = q ? s / q : 0;
-  // Bir karede el bu kadar dönüp büyüyemez; aşırı değer yanlış eşleşmedir.
   if (Math.abs(Math.hypot(c, s) - 1) > 0.2 || Math.abs(s) > 0.3) { c = 1; s = 0; }
   const step = { cx, cy, dx, dy, c, s, w, h };
   return { shift: { dx: dx / w, dy: dy / h }, landmarks: apply(step, landmarks), step };

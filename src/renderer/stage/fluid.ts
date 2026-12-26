@@ -5,7 +5,6 @@ type Pair = [WebGLRenderTarget, WebGLRenderTarget];
 type Run = (m: ShaderMaterial, target: WebGLRenderTarget) => void;
 export interface FluidMaterials { force: ShaderMaterial; divergence: ShaderMaterial; pressure: ShaderMaterial; project: ShaderMaterial; dye: ShaderMaterial }
 
-/** Küçük bir sıvı çözücü: hız ızgarası kaba, boya ızgarası üç kat ince. Duman ve astral iz bununla akar. */
 export class Fluid {
   private velocity!: Pair; private pressure!: Pair; private dyes!: Pair; private curl!: WebGLRenderTarget;
   private iterations = 10;

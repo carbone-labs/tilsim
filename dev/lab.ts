@@ -1,4 +1,3 @@
-// Büyüyü kamera ve takip olmadan, sabit adımlarla ilerletip incelemek için. Kurulum paketine girmez.
 import { CanvasTexture } from 'three';
 import { Stage } from '../src/renderer/stage/stage';
 import { type SignId, trace } from '../src/shared/casts';
@@ -50,11 +49,9 @@ Object.assign(window, {
     return ASPECT;
   },
   set(o: Partial<Stage['settings']>) { Object.assign(stage.settings, o); stage.build(); },
-  /** Etki, elde olan büyülerle birlikte; strokes verilirse çizim sürüyor demektir. */
   cast(id: Parameters<Stage['cast']>[0], at: Parameters<Stage['cast']>[1]) { stage.cast(id, at); },
   ink(sign: SignId, k: number, x: number, y: number, size: number) { const p = trace(sign); stage.setStrokes({ left: p.slice(0, Math.floor(p.length * k)).map(([u, v]) => [x + (u * size) / ASPECT, y + v * size]) }); },
   path(sign: SignId, x: number, y: number, size: number) { stage.setStrokes({}); return { left: trace(sign).map(([u, v]) => [x + (u * size) / ASPECT, y + v * size]) }; },
-  /** Eller iki konum arasında kayar: hareketle beliren büyüler için. */
   async sweep(seconds: number, from: Hand[], to: Hand[], level = 0.6) {
     const n = Math.round(seconds * 60);
     for (let i = 0; i < n; i++) {

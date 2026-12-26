@@ -1,5 +1,5 @@
 const tr = {
-  appName: 'Hava Piyanosu', setup: 'Ayarlar', devices: 'Aygıtlar', camera: 'Kamera', output: 'Ses çıkışı',
+  appName: 'Tılsım', setup: 'Ayarlar', devices: 'Aygıtlar', camera: 'Kamera', output: 'Ses çıkışı',
   defaultOutput: 'Sistem varsayılanı', field: 'Çalma alanı', lowNote: 'En pes nota', octaves: 'Oktav sayısı',
   swap: 'Sağ ve sol eli değiştir', out: 'Çıkış', display: 'Görünüm', language: 'Dil', noteNames: 'Nota adları',
   retry: 'Yeniden dene', openWindowsSettings: 'Windows kamera izinlerini aç',
@@ -25,7 +25,7 @@ const tr = {
   trackerTitle: 'El takibi başlatılamadı', trackerBody: 'Uygulamayı kapatıp yeniden aç. Sorun sürerse ekran kartı sürücüsünü güncelle.',
 };
 const en: typeof tr = {
-  appName: 'Hava Piyanosu', setup: 'Setup', devices: 'Devices', camera: 'Camera', output: 'Audio output',
+  appName: 'Tılsım', setup: 'Setup', devices: 'Devices', camera: 'Camera', output: 'Audio output',
   defaultOutput: 'System default', field: 'Playing field', lowNote: 'Lowest note', octaves: 'Octaves',
   swap: 'Swap left and right hands', out: 'Output', display: 'Display', language: 'Language', noteNames: 'Note names',
   retry: 'Try again', openWindowsSettings: 'Open Windows camera permissions',

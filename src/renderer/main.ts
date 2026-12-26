@@ -46,7 +46,6 @@ let media: MediaStream | null = null;
 let saving = 0;
 function persist() { clearTimeout(saving); saving = window.setTimeout(() => saveSettings(settings), 150); }
 
-/* ---- Kamera ---- */
 let opening = 0;
 async function startCamera(): Promise<void> {
   const attempt = ++opening;
@@ -95,7 +94,6 @@ function paintProblem() {
   $('#open-settings').hidden = problem !== 'denied';
 }
 
-/* ---- Aygıt listeleri ---- */
 function fill(select: HTMLSelectElement, items: { value: string; label: string }[], value: string) {
   select.replaceChildren(...items.map((i) => new Option(i.label, i.value)));
   select.value = items.some((i) => i.value === value) ? value : (items[0]?.value ?? '');
@@ -113,7 +111,6 @@ navigator.mediaDevices.addEventListener('devicechange', () => {
   if (problem === 'none') void startCamera();
 });
 
-/* ---- Ölçekler ---- */
 const levelToY = (level: number) => stage.toView(0, FIELD.bottom - level * (FIELD.bottom - FIELD.top)).y;
 function paintScales() {
   const span = settings.octaves * 12;
@@ -139,7 +136,6 @@ function paintScales() {
   placeTicks();
 }
 function placeTicks() {
-  // Cetvel ve seviye ölçeği sahnenin kırpılmış hâline hizalanır; ibreyle el aynı çizgide kalır.
   const box = $('#stage').getBoundingClientRect();
   const ruler = $('#ruler');
   ruler.style.setProperty('--x', `${box.left}px`);
@@ -158,7 +154,6 @@ $('#level-rail .ticks').replaceChildren(...Array.from({ length: 21 }, (_, i) => 
   return el;
 }));
 
-/* ---- Çizim döngüsü ---- */
 const el = {
   note: $('#note'), octave: $('#octave'), detail: $('#detail'), hint: $('#hint'), status: $('#status'), readout: $('#readout'),
   pitch: $('#pitch-line'), needle: $('#ruler .needle'), pointer: $('#level-rail .pointer'), gLeft: $('#g-left'), gRight: $('#g-right'), gMouth: $('#g-mouth'), lip: $('#lip i'), take: $('#take'),
@@ -179,12 +174,10 @@ function paintOutput() {
   g.clearRect(0, 0, w, h);
   g.strokeStyle = '#33352f';
   g.beginPath(); g.moveTo(0, h / 2); g.lineTo(w, h / 2); g.stroke();
-  // Yükselen sıfır geçişinden başlat: dalga ekranda durur.
   const s = meter.scope;
   let start = 0;
   while (start < 200 && !(s[start]! <= 0 && s[start + 1]! > 0)) start++;
   if (start === 200) start = 0;
-  // Dikey ölçek sese göre uyarlanır, ama gürültüyü büyütmesin diye en çok 8 kat.
   scopeGain += (Math.min(8, 0.8 / Math.max(0.02, meter.peak)) - scopeGain) * 0.1;
   g.strokeStyle = '#c59a4e';
   g.lineWidth = 2;
@@ -246,7 +239,6 @@ function frame(now: number) {
   }
 }
 
-/* ---- Denetimler ---- */
 function sendConfig() {
   const { lowMidi, octaves, swap, root, scale, snap, draw, mouth } = settings;
   command({ type: 'config', config: { lowMidi, octaves, swap, root, scale, snap, draw, mouth } });
@@ -254,11 +246,10 @@ function sendConfig() {
 let autoQuality: Quality = 'medium';
 let slowness = 16;
 let drawnAt = 0;
-/** Takip işlemcide, çizim ekran kartında döner. Çizim kare kaçırmaya başlarsa kalite bir kez iner; ileri geri zıplamasın diye kendiliğinden çıkmaz. */
 function judgeSpeed(now: number) {
   const dt = now - drawnAt;
   drawnAt = now;
-  if (dt > 250 || stage.warming || !latest) return; // Arka planda ya da yüklenirken geçen süre ölçü değildir.
+  if (dt > 250 || stage.warming || !latest) return;
   slowness += 0.01 * (dt - slowness);
   if (settings.quality === 'auto' && autoQuality !== 'low' && slowness > 21) { autoQuality = 'low'; applySpell(); }
 }
@@ -302,7 +293,6 @@ function pickSound(id: typeof settings.instrument) {
   for (const b of document.querySelectorAll<HTMLElement>('#sounds button')) b.setAttribute('aria-checked', String(b.dataset.id === id));
   persist();
 }
-/** Büyü eşleme tablosu: satırlar büyüler, sütunlar eller. */
 function buildSpells() {
   $('#spells').replaceChildren(...SPELL_CHOICES.map((choice) => {
     const row = document.createElement('div');
@@ -335,7 +325,6 @@ function pickSpell(key: 'spellLeft' | 'spellRight', choice: SpellChoice) {
   paintSpells();
   persist();
 }
-/** İşaret eşleme tablosu: simgeye basınca etki denenir, listeden başka etki bağlanır. */
 function buildSigns() {
   $('#signs').replaceChildren(...SIGNS.map((sign) => {
     const row = document.createElement('div');
@@ -361,7 +350,6 @@ function signIcon(sign: SignId): SVGSVGElement {
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '-1.35 -1.35 2.7 2.7');
   const add = (d: string) => { const p = document.createElementNS(ns, 'path'); p.setAttribute('d', d); svg.append(p); };
-  // Şıklatma: iki parmak ucu ve kopan üç çizgi. İtme: avuç yayı önünde yayılan dalgalar.
   if (sign === 'flick') { add('M-.95 .95 L-.1 .1 M.55 1 L.05 .15'); add('M-.35 -.25 L-.6 -.75 M.05 -.3 L.1 -.95 M.4 -.1 L.95 -.45'); }
   else if (sign === 'push') { add('M-.9 -.55 Q-.55 0 -.9 .55'); add('M-.25 -.8 Q.25 0 -.25 .8 M.4 -1.05 Q1.05 0 .4 1.05'); }
   else add(trace(sign).map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(''));
@@ -375,7 +363,6 @@ function pickTab(signs: boolean) {
 function paintDraw() { $('#mouth-row').hidden = $('#g-mouth').hidden = $('#g-mouth-name').hidden = settings.draw === 'finger'; }
 let announced = '';
 let announceUntil = 0;
-/** Bir işaret tanındı: bağlı etki hem görüntüde hem seste başlar. */
 function conjure(c: CastEvent) {
   const pick = settings.casts[c.sign];
   const id = pick === 'none' ? null : pick;
@@ -406,7 +393,7 @@ function toggleRecord() {
 async function exportWav() {
   if (!audio) return;
   const stamp = new Date().toLocaleString('sv').replaceAll(':', '-');
-  const result = await window.desktop.saveWav(`Hava Piyanosu ${stamp}.wav`, audio.wav()).catch(() => 'failed' as const);
+  const result = await window.desktop.saveWav(`Tılsım ${stamp}.wav`, audio.wav()).catch(() => 'failed' as const);
   note = result === 'cancelled' ? null : result === 'saved' ? 'saved' : 'saveFailed';
   paintTransport();
 }
@@ -480,7 +467,6 @@ addEventListener('keydown', (e) => {
   else if (/^[0-9]$/.test(k)) pickSound(PATCHES[(Number(k) + 9) % 10]!.id);
 });
 
-/* ---- Başlangıç ---- */
 worker.onmessage = ({ data }: MessageEvent<TrackerEvent>) => {
   if (data.type === 'frame') { if (live) { latest = data; stage.setHands(data.hands, performance.now() / 1000); stage.setStrokes(data.strokes); data.casts.forEach(conjure); if (data.missed) miss(data.missed); if (data.control.burst) stage.burst(); } }
   else if (data.type === 'ready') { trackerReady = true; document.body.dataset.delegate = data.delegate; }

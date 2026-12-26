@@ -9,7 +9,6 @@ import { Pencil, Push, Scribe, Snap, type Verdict } from './sigils';
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const FINGERS = [[5, 8], [9, 12], [13, 16], [17, 20]] as const;
 
-/** Elin ölçüleri kendi avuç boyuna oranlanır; kameraya uzaklık sonucu değiştirmez. */
 export function measure(lm: Point[], aspect: number) {
   const d = (a: number, b: number) => {
     const p = lm[a]!; const q = lm[b]!;
@@ -19,7 +18,6 @@ export function measure(lm: Point[], aspect: number) {
   const fingers = FINGERS.map(([base, tip]) => clamp01((d(0, tip) / Math.max(1e-4, d(0, base)) - 1.1) / 0.6)) as [number, number, number, number];
   const [index, middle, ring, little] = fingers;
   const others = (middle + ring + little) / 3;
-  // Kıstırma ancak öteki parmaklar açıkken sayılır; yumruk da parmakları birbirine değdirir.
   const pinch = clamp01((0.62 - d(4, 8) / size) / 0.4) * clamp01((others - 0.35) / 0.3);
   const w = lm[0]!; const m = lm[9]!;
   const angle = Math.abs(Math.atan2((m.x - w.x) * aspect, w.y - m.y));
@@ -27,18 +25,15 @@ export function measure(lm: Point[], aspect: number) {
 }
 type Measure = ReturnType<typeof measure>;
 
-/** Öncelik: iki parmak, tek işaret parmağı, yumruk, açık el. Eşikler açılırken ve kapanırken farklıdır. */
 export class ShapeReader {
   shape: Shape = 'fist';
   open = 0;
-  /** Son açılmanın hızı (birim/sn). */
   speed = 0;
   private pending: Shape | null = null;
   private previous = 0;
   private t = -1;
   private rising = 0;
 
-  /** Biçim değişikliği için onay beklenmiyor. */
   get steady() { return this.pending === null; }
 
   next(m: Measure, seconds: number, pointing = true): boolean {
@@ -54,7 +49,6 @@ export class ShapeReader {
     const closed = m.index < 0.42 && spread < (this.shape === 'fist' ? 0.58 : 0.3);
     const wide = spread > (this.shape === 'fist' ? 0.58 : 0.3);
     const wanted: Shape = two ? 'two' : one ? 'point' : closed ? 'fist' : wide ? 'open' : this.shape;
-    // Gerçek kapanış ara değerlerden geçer, hatalı kare uçtan uca sıçrar. Sıçrayan kare bir onay daha bekler.
     const gradual = Math.abs(spread - this.previous) < 0.75 && this.previous < 0.85;
     let changed = false;
     if (wanted === this.shape) this.pending = null;
@@ -72,7 +66,6 @@ export class ShapeReader {
 
 interface Hand { reader: ShapeReader; seen: number; openedAt: number; hard: boolean; at: number; m: Measure; pencil: Pencil; snap: Snap; push: Push; shapeAt: number }
 
-/** Klasik mod: sağ el nota, sol el ses yüksekliği. */
 export class Performer {
   private pitch = new OneEuro(0.9, 8);
   private volume = new OneEuro(1.6, 5);
@@ -115,7 +108,7 @@ export class Performer {
       const before = mem.reader.shape;
       let changed = false;
       const px = h.palm.x * aspect; const py = h.palm.y;
-      if (at > mem.at) { // Parmak biçimi yalnızca modelin yeni sonucunda okunur; taşınan kare ikinci bir kanıt değildir.
+      if (at > mem.at) {
         const m = (mem.m = measure(h.landmarks, aspect));
         changed = mem.reader.next(m, at, !byMouth);
         const quick = mem.snap.next(m.touch, m.middleReach, m.gap, m.index, at); const pushed = mem.push.next(mem.reader.shape === 'open' && m.others > 0.6 && m.pinch < 0.3, m.size, px, py, at);
@@ -125,7 +118,6 @@ export class Performer {
       }
       const m = mem.m;
       if (writing) {
-        // Ağız açık: elin biçimine bakılmaz, her hareket çizgidir. O sırada nota çalmaz, büyü avuca çekilir.
         const tip = h.landmarks[8]!;
         this.scribe.write(side, [tip.x * aspect, tip.y], [px, py], m.index > 0.45, m.size, seconds);
         states[side] = { ...h, shape: 'point', open: mem.reader.open, pinch: 0, tilt: 0 };
@@ -157,10 +149,10 @@ export class Performer {
     if (right && right.shape !== 'fist') {
       const raw = xToMidi(this.pitch.next(right.palm.x, seconds), cfg);
       const midi = snapPitch(raw, cfg.root, cfg.scale, cfg.snap);
-      if (right.shape === 'point') { /* Çizen el nota çalmaz, perde yerinde bekler. */ } else if (right.shape === 'two') this.hold ??= this.midi = midi;
+      if (right.shape === 'point') { } else if (right.shape === 'two') this.hold ??= this.midi = midi;
       else this.midi = midi;
     } else {
-      this.pitch.reset(); // Kapalı elle taşınırken aradaki notalar birikmesin.
+      this.pitch.reset();
       if (right) this.hold = null;
     }
 
@@ -171,7 +163,6 @@ export class Performer {
       this.lastBurst = seconds;
     }
 
-    // Avuçlar yaklaşınca akor başlar, birbirinden uzaklaştıkça büyür, çok ayrılınca söner.
     let grow = -1.2;
     if (left?.shape === 'open' && right?.shape === 'open') {
       const gap = Math.hypot((left.palm.x - right.palm.x) * aspect, left.palm.y - right.palm.y);

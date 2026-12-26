@@ -2,7 +2,6 @@ import { FaceLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { openness } from './mouth';
 
 export type FaceCommand = { type: 'init'; base: string } | { type: 'look'; at: number; width: number; height: number; pixels: ArrayBuffer };
-/** Yüzden dışarı yalnızca tek sayı çıkar: ağzın açıklığı. */
 export type FaceEvent = { type: 'ready' } | { type: 'mouth'; at: number; amount: number | null } | { type: 'error'; message: string };
 const scope = self as unknown as { postMessage(m: FaceEvent): void; onmessage: ((e: MessageEvent<FaceCommand>) => void) | null };
 let model: FaceLandmarker; let stamp = 0;

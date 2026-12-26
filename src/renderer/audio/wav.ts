@@ -1,4 +1,3 @@
-/** 16 bit stereo PCM parçalarını WAV dosyasına çevirir. */
 export function encodeWav(chunks: Int16Array[], rate: number): Uint8Array<ArrayBuffer> {
   const bytes = chunks.reduce((s, c) => s + c.byteLength, 0);
   const out = new Uint8Array(44 + bytes);

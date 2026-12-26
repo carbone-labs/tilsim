@@ -20,11 +20,9 @@ let audio: MessagePort | null = null;
 let config: PlayConfig = { lowMidi: 48, octaves: 3, swap: false, root: 0, scale: 'chromatic', snap: 0 };
 let generation = 0;
 let follower = new Follower();
-/** Modelin bir eli çözme süresi (parmak hareketlerinin gecikmesi). */
 let modelMs = 0;
 let ids = 0;
 
-/** Her yuvanın kendi modeli var; iki el iki çekirdekte aynı anda çözülür. */
 class Eye {
   private worker = new Worker(new URL('./model.worker.ts', import.meta.url), { type: 'module' });
   private busy = true; private looked = -10;
@@ -44,7 +42,6 @@ class Eye {
   private send(c: ModelCommand, transfer: Transferable[] = []) { this.worker.postMessage(c, transfer); }
   look(id: number, image: ImageData, seconds: number): void {
     const mine = follower.has(this.slot); const other = follower.has(this.slot ? 0 : 1);
-    // Bir el varken ikincisini aramak seyrek yapılır, hiç el yokken yalnızca birinci model arar: işlemci boşa ısınmaz.
     const pause = mine ? 0 : other ? 0.16 : this.slot ? Infinity : 0.05;
     if (this.busy || seconds - this.looked < pause) return;
     this.busy = true; this.looked = seconds;
@@ -58,7 +55,6 @@ class Eye {
     this.send({ type: 'look', id, width: w, height: h, pixels: pixels.buffer }, [pixels.buffer]);
   }
 }
-/** Yüz modeli yalnızca ağızla çizim seçiliyken yüklenir ve bakar. Bozulursa çalma sürer. */
 class Face {
   readonly mouth = new Mouth();
   private worker: Worker | null = null; private busy = true; private looked = -10; private broken = false;
@@ -106,7 +102,7 @@ async function run(stream: ReadableStream<VideoFrame>): Promise<void> {
     for (const e of looking) e.look(id, image, seconds);
     face.look(image, seconds);
     const { hands, control, casts, strokes, missed } = performer.next(assigner.assign(follower.hands, seconds, config.swap), config, seconds, aspect, face.mouth);
-    audio?.postMessage(control); // Arayüz iş parçacığına uğramadan doğrudan sese.
+    audio?.postMessage(control);
     if (previous) fps += 0.1 * (1000 / Math.max(1, start - previous) - fps);
     previous = start;
     scope.postMessage({ type: 'frame', hands, control, casts, strokes, missed, mouth: face.report, stepMs: performance.now() - start, modelMs, fps });

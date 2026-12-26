@@ -6,7 +6,6 @@ import type { RawHand } from '../src/renderer/tracking/hands';
 import { ASPECT, pose } from './helpers';
 
 const W = 480; const H = 270;
-/** Duran desenli oda önünde, hafif çizgili tenli çizilmiş el. */
 function scene(hands: Point[][]): Uint8ClampedArray {
   const d = new Uint8ClampedArray(W * H * 4);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) d.fill(90 + 25 * Math.sin(x / 19) * Math.cos(y / 14) + (((x / 60) | 0) + ((y / 60) | 0)) % 2 * 18, (y * W + x) * 4, (y * W + x) * 4 + 4);

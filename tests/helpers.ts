@@ -1,13 +1,11 @@
 import type { Point, Side, TrackedHand } from '../src/shared/types';
 import { palmOf, type RawHand } from '../src/renderer/tracking/hands';
-/** Avuç merkezi (kullanıcının gördüğü aynalı düzlemde) x,y olan el. */
 export function hand(x: number, y: number, label: 'Left' | 'Right', score = 0.9): RawHand {
   return { landmarks: Array.from({ length: 21 }, () => ({ x: 1 - x, y, z: 0 })), label, score };
 }
 
 export interface Pose { x?: number; y?: number; size?: number; fingers?: [number, number, number, number]; pinch?: boolean; roll?: number }
 export const ASPECT = 16 / 9;
-/** İskeletten el: fingers her parmağın açıklığı (0..1), size avuç boyunun kadraj yüksekliğine oranı. */
 export function pose(side: Side, { x = 0.7, y = 0.5, size = 0.2, fingers = [1, 1, 1, 1], pinch = false, roll = 0 }: Pose = {}): TrackedHand {
   const m = side === 'right' ? 1 : -1;
   const pts: [number, number][] = [[0, 0], [-0.3, -0.25], [-0.5, -0.5], [-0.65, -0.7], [-0.8, -0.9]];

@@ -1,16 +1,14 @@
-// Büyülerin sabit anlarını görüntüler. Kullanım: node scripts/lab.mjs <çıktı klasörü> [sahne,...] [sol/sağ büyü,...]
-// Büyü verilirse her sahne o büyülerle ayrı ayrı çekilir: node scripts/lab.mjs cikti tam,vurgu portal,whip/rings
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron } from 'playwright-core';
 const out = process.argv[2]; const only = process.argv[3]?.split(','); const spells = process.argv[4]?.split(',') ?? ['mandala'];
 mkdirSync(out, { recursive: true });
-const app = await _electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'airpiano-'))}`, '--offscreen-test', '--mute-audio', '--use-fake-device-for-media-stream=device-count=0'] });
+const app = await _electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'tilsim-'))}`, '--offscreen-test', '--mute-audio', '--use-fake-device-for-media-stream=device-count=0'] });
 const p = await app.firstWindow();
 p.on('console', (m) => m.type() === 'error' && console.log(m.text().slice(0, 1500)));
 await p.waitForSelector('body[data-delegate]');
-await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].loadURL('app://airpiano/lab/index.html'));
+await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].loadURL('app://tilsim/lab/index.html'));
 await p.waitForFunction(() => window.start);
 await p.evaluate(() => window.start());
 const R = { side: 'right', x: 0.7, y: 0.5, size: 0.17 }, L = { side: 'left', x: 0.3, y: 0.52, size: 0.17 };

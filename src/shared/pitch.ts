@@ -1,6 +1,5 @@
 import type { PlayRange } from './types';
 
-/** Kadrajın kenarlarında el yarım göründüğü için çalınan alan biraz içeriden başlar. */
 export const FIELD = { left: 0.08, right: 0.92, top: 0.16, bottom: 0.84 };
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -10,7 +9,6 @@ export const xToMidi = (x: number, r: PlayRange) => r.lowMidi + clamp01((x - FIE
 export const midiToX = (midi: number, r: PlayRange) => FIELD.left + ((midi - r.lowMidi) / (r.octaves * 12)) * (FIELD.right - FIELD.left);
 export const yToLevel = (y: number) => clamp01((FIELD.bottom - y) / (FIELD.bottom - FIELD.top));
 
-/** Seviye (0..1) duyuluşa yakın dağılsın: 0 tam sessiz, üst uç 0 dB. */
 export const levelToGain = (level: number) => (level <= 0 ? 0 : level ** 2.2);
 
 const LETTERS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];

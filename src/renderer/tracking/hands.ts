@@ -1,10 +1,9 @@
 import type { Point, Side, TrackedHand } from '../../shared/types';
 
-export interface RawHand { landmarks: Point[]; label: 'Left' | 'Right'; score: number; /** Parmakların okunduğu kamera karesinin zamanı. */ at?: number }
+export interface RawHand { landmarks: Point[]; label: 'Left' | 'Right'; score: number; at?: number }
 
 const PALM = [0, 5, 9, 13, 17];
 
-/** Avuç merkezi. Parmaklar açılıp kapanırken neredeyse yerinde kaldığı için perdeyi bu nokta sürer. */
 export function palmOf(landmarks: Point[]): Point {
   const p = { x: 0, y: 0, z: 0 };
   for (const i of PALM) {
@@ -18,13 +17,11 @@ export function palmOf(landmarks: Point[]): Point {
 const other = (s: Side): Side => (s === 'left' ? 'right' : 'left');
 const dist = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y);
 
-/** Modelin sağ/sol etiketi kare kare değişebilir. Bir el, yakınında durduğu sürece önceki tarafını korur. */
 export class HandAssigner {
   private last: Partial<Record<Side, { palm: Point; t: number }>> = {};
   constructor(private memory = 0.4, private reach = 0.18) {}
 
   assign(raw: RawHand[], seconds: number, swap = false): TrackedHand[] {
-    // Kamera görüntüsü burada aynalanır; bundan sonrası hep kullanıcının gördüğü düzlemdir.
     const hands = raw.slice(0, 2).map((h) => {
       const landmarks = h.landmarks.map((p) => ({ x: 1 - p.x, y: p.y, z: p.z }));
       const label: Side = h.label === 'Left' ? 'left' : 'right';

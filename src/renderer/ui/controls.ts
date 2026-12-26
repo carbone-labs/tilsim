@@ -13,7 +13,6 @@ const arc = (r: number, a: number, b: number) => {
   return `M${x0} ${y0}A${r} ${r} 0 ${b - a > 0.5 ? 1 : 0} 1 ${x1} ${y1}`;
 };
 
-/** Döner düğme: sürükle, tekerlek, ok tuşları; Shift ince ayar, çift tık başlangıç değeri. */
 export class Knob {
   readonly el = document.createElement('div');
   private name = document.createElement('span');
@@ -56,7 +55,6 @@ export class Knob {
   set label(s: string) { this.label_ = s; this.el.setAttribute('aria-label', s); this.show(); }
   private get unit() { return (this.value - this.range[0]) / (this.range[1] - this.range[0]); }
   private input(unit: number) { this.set(this.range[0] + Math.min(1, Math.max(0, unit)) * (this.range[1] - this.range[0])); this.onChange(this.value); }
-  /** Üzerindeyken adın yerinde değer okunur. */
   private show() { this.name.textContent = this.el.matches(':hover, :focus-visible, .held') ? this.format(this.value) : this.label_; }
   set(v: number): void {
     this.value = v;
@@ -71,7 +69,6 @@ export class Knob {
   }
 }
 
-/** Nota çarkı: on iki perde, gamın notaları pirinç kakma; ibre o an çalınanı gösterir, dilime basınca kök değişir. */
 export class NoteWheel {
   readonly el = svg('svg', { viewBox: '-76 -76 152 152' });
   private wedges: SVGGElement[] = [];
@@ -109,7 +106,6 @@ export class NoteWheel {
   }
 }
 
-/** Sesin gerçek dalga biçiminden bir periyot. */
 function wavePath(p: Patch): string {
   const y = Array.from({ length: 73 }, (_, i) => {
     const t = i / 36;

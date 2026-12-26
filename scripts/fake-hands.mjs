@@ -1,8 +1,5 @@
-// Gerçek kamera açmadan uçtan uca deneme için çizilmiş iki elli sahte kamera videosu (Y4M) üretir.
-// Kullanım: node scripts/fake-hands.mjs <çıktı.y4m> [yuz]   (yuz: çizilmiş yüz ağzını açar, sol açık avuç o sırada çember çizer)
 import { createWriteStream } from 'node:fs';
 const W = 640, H = 360, FRAMES = 150, S = 170;
-// Kullanıcının sağ eli, avuç kameraya dönük, ham (aynasız) görüntüde: başparmak sağa bakar.
 const bones = [
   [[-.17, .28], [-.19, -.03], .1, .095], [[-.07, .3], [-.065, -.06], .11, .1], [[.04, .3], [.06, -.05], .11, .1], [[.1, .3], [.17, -.01], .1, .095], [[0, .3], [0, .75], .13, .135],
   [[-.2, -.04], [-.27, -.24], .055, .048], [[-.27, -.24], [-.3, -.37], .048, .04],
@@ -11,7 +8,6 @@ const bones = [
   [[.17, -.03], [.21, -.3], .06, .052], [[.21, -.3], [.23, -.46], .052, .042],
   [[.13, .25], [.31, .1], .085, .066], [[.31, .1], [.42, -.06], .062, .048],
 ];
-// Parmaklar kapanırken uçlar avucun üstüne kıvrılır, başparmak üstlerine gelir.
 function curled(k) {
   const mix = (a, b) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k];
   return bones.map(([a, b, r0, r1], i) => {
@@ -45,10 +41,8 @@ function sprite(flip, curl) {
   return { w, h, px };
 }
 const CURLS = [0, .5, 1], right = CURLS.map((c) => sprite(1, c)), left = CURLS.map((c) => sprite(-1, c));
-// 0-79 açık, 80-109 sağ yumruk, 110-129 iki yumruk, sonra ikisi birden açılır.
 const step = (f, on, off) => f < on || f >= off ? 0 : f === on || f === off - 1 ? 1 : 2;
 const FACE = process.argv[3] === 'yuz';
-/** Yüz modelinin tanıyabildiği kadar ayrıntılı çizim: kafa, saç, göz, burun ve açılan ağız. */
 function face(gap) {
   const cx = 320, cy = 150, blob = (x, y, rx, ry) => 1 - Math.hypot(x / rx, y / ry);
   for (let y = 20; y < 330; y++) for (let x = 200; x < 440; x++) {

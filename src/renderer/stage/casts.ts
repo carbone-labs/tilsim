@@ -1,14 +1,12 @@
 import { ember, noise, tone } from './shaders';
 
-/** Büyü etkilerinin ışıklı yüzü. Tür sırası CASTS dizisiyle aynıdır; bükülme ve karartma birleştirme gölgelendiricisindedir. */
-export const castFragment = /* glsl */ `
+export const castFragment = `
   precision highp float;
   uniform int uKind; uniform float uT, uLong, uSize, uSeed, uAspect, uPx, uTime; uniform vec2 uAt;
   in vec2 vUv; out vec4 o; ${noise}${ember}${tone}
   const float TAU = 6.2831853;
   float fbm(vec2 p) { return noise2(p) * .55 + noise2(p * 2.1 + 7.) * .28 + noise2(p * 4.3 + 19.) * .17; }
   float line(float d, float w) { d = abs(d); return smoothstep(w + uPx * 1.2, w * .3, d) + .0011 / (d + .005) * smoothstep(.09, .0, d); }
-  // Tepeden inen kırık yol: aynı y için hep aynı x. Uçta hedefe varır.
   float bolt(float y, float top, float seed, float k) {
     float s = clamp((top - y) / (top - uAt.y), 0., 1.);
     float off = (noise2(vec2(s * 5., seed)) - .5) * .34 + (noise2(vec2(s * 17., seed + 3.)) - .5) * .11 + (noise2(vec2(s * 61., seed + 8.)) - .5) * .03;
@@ -18,7 +16,6 @@ export const castFragment = /* glsl */ `
     vec2 p = (vUv - .5) * vec2(uAspect, 1.), d = p - uAt; float age = uT / uLong, r = length(d); vec3 c = vec3(0.);
     float in_ = smoothstep(0., .08, age), out_ = smoothstep(1., .7, age);
     if (uKind == 0) {
-      // Üç ateş çemberi ayrı eksenlerde yalpalayarak çizilen boydan taşar.
       float R = max(uSize, .12) * (1. + .75 * (1. - exp(-uT * 2.6)) + smoothstep(.72, 1., age) * 1.5), sum = 0.;
       for (float i = 0.; i < 3.; i++) {
         float a = uSeed + i * 2.1 + uT * (.5 + i * .23), tilt = mix(1., .30 + .28 * i, smoothstep(.1, .9, uT) * (.65 + .35 * sin(uT * (1.4 + i * .5) + i)));
@@ -29,19 +26,16 @@ export const castFragment = /* glsl */ `
       }
       sum = min(sum, 3.) * in_ * out_; c = tone(0, clamp(.2 + sum * .33, 0., 1.)) * sum * .62;
     } else if (uKind == 1) {
-      // Alev duvarı: diller aşağıdan yükselir, uçları kopar.
       float y = p.y + .5, high = (.30 + .42 * noise2(vec2(p.x * 2.6 + uSeed, uT * 1.3)) + .22 * exp(-pow((p.x - uAt.x) * 2.6, 2.))) * smoothstep(0., .22, age) * out_;
       vec2 q = vec2(p.x * 9. + (noise2(vec2(p.x * 4., y * 4. - uT * 2.4)) - .5) * 2.6, y * 3.6 - uT * 3.4);
       float n = fbm(q) * .7 + fbm(q * 2.4 - vec2(0., uT * 1.7)) * .3, f = clamp((n * 1.55 - y / max(high, .02)) * 1.9, 0., 1.);
       float ridge = pow(1. - abs(fbm(q * vec2(1.3, .75) + 31.) * 2. - 1.), 5.), fine = pow(1. - abs(fbm(q * vec2(2.9, 1.3) + 5.) * 2. - 1.), 6.);
       float fire = f * (.10 + .95 * ridge + .45 * fine * f); c = tone(0, clamp(.12 + fire * .62, 0., 1.)) * fire * .42;
     } else if (uKind == 2) {
-      // Üç kez çakar; her çakışta yol değişir.
       float hit = uT < .11 ? 0. : uT < .30 ? 1. : 2., since = uT - (hit < .5 ? 0. : hit < 1.5 ? .11 : .30), seed = uSeed + hit * 13.7;
       float power = exp(-since * (hit > 1.5 ? 4.2 : 9.)) * (hit > 1.5 ? 1. : .75), top = .56, sum = 0.;
       float slant = (hash(vec2(seed, 2.)) - .5) * .7;
       if (p.y > uAt.y) {
-        // Yolun eğimine bölününce dik ve yatık parçalar aynı kalınlıkta görünür.
         float x0 = bolt(p.y, top, seed, slant), g = (bolt(p.y + .004, top, seed, slant) - x0) / .004;
         sum += line((p.x - x0) / sqrt(1. + g * g), .0042) * 1.9;
         for (float i = 0.; i < 5.; i++) {
@@ -51,19 +45,16 @@ export const castFragment = /* glsl */ `
           sum += line((p.x - x) * .76, .0022 * (1. - k * .7)) * (1. - k) * .8;
         }
       }
-      // Vurduğu yerde yere yayılan damarlar.
       float an = atan(d.y, d.x), web = abs(noise2(vec2(an * 3.2 + seed, r * 9.)) - .5);
       sum += smoothstep(.035, .0, web) * exp(-r * 13.) * .6 * smoothstep(.0, .05, r) + exp(-r * 44.);
       sum *= power; c = tone(2, clamp(.3 + sum * .4, 0., 1.)) * min(sum, 2.4) * .62 + vec3(.10, .13, .15) * power * exp(-length(p - vec2(uAt.x, .5)) * 1.1);
     } else if (uKind == 3) {
-      // Girdap: logaritmik sarmal boyunca uzayan ince kül telleri, ortada karanlık göz.
       float R = .30 + uSize * 1.25, env = in_ * out_, an = atan(d.y, d.x), s = an / TAU * 3. + log(r + .02) * 2.1 + uT * 1.6;
       float grain = noise2(vec2(s * 14. + hash(vec2(floor(s * 3.), 1.)), log(r + .02) * 3. - uT * .8)), thread = pow(1. - abs(fract(s * 2.) * 2. - 1.), 9.);
       float body = smoothstep(R * 1.5, R * .5, r) * smoothstep(.03, .15, r), sum = (thread * (.3 + 1.2 * grain) + pow(grain, 5.) * .8) * body * env;
       sum += line(r - .055 - .012 * grain, .002) * .5 * env;
       c = tone(5, clamp(.15 + sum * .5, 0., 1.)) * sum * .55;
     } else if (uKind == 5) {
-      // Zaman kayması: kayan disklerin kenarları kazınmış kadran çizgileri.
       float env = in_ * out_, R = .66 * smoothstep(0., .16, age), sum = 0.;
       for (float i = 1.; i < 6.; i++) {
         float rr = i * .125; if (rr > R + .02) break;
@@ -74,7 +65,6 @@ export const castFragment = /* glsl */ `
       }
       sum *= env; c = tone(4, clamp(.25 + sum * .35, 0., 1.)) * min(sum, 2.) * .75;
     } else if (uKind == 6) {
-      // Karanlıkta parmak ucundan ayrılan tek alev.
       float env = smoothstep(0., .05, age) * smoothstep(1., .82, age); vec2 q = d - vec2(sin(uT * 1.7) * .012, .03 + uT * .022);
       float s = max(uSize, .1) * .42; q /= s; q.x += (noise2(vec2(q.y * 1.6 - uT * 3.2, uSeed)) - .5) * .5 * smoothstep(-.4, 1.2, q.y);
       float w = .34 * sqrt(max(0., 1. - pow((q.y - .25) / .95, 2.))) * mix(1., .28, smoothstep(-.2, 1.2, q.y)), f = smoothstep(w, w * .15, abs(q.x)) * step(abs(q.y - .25), .95);
@@ -86,7 +76,6 @@ export const castFragment = /* glsl */ `
       c = tone(0, .55) * (exp(-pow(e / .012, 2.)) * pow(n, 3.) * 2.2 + exp(-pow(e / .05, 2.)) * pow(n, 2.) * .25) * exp(-uT * 2.6);
     }
     else if (uKind == 8) {
-      // Rün küpü: iç içe iki küp ters yönlerde döner, köşeleri kor gibi yanar.
       float S = max(uSize, .1) * 1.05 * (1. - exp(-uT * 4.)), sum = 0.;
       if (r < S * 2.4 + .05) for (int j = 0; j < 2; j++) {
         float a = uT * (j == 0 ? .9 : -1.5) + uSeed, b = .55 + .35 * sin(uT * .7 + float(j)), z = S * (j == 0 ? 1. : .5);
@@ -100,7 +89,6 @@ export const castFragment = /* glsl */ `
       }
       sum *= in_ * out_; c = tone(0, clamp(.2 + sum * .36, 0., 1.)) * min(sum, 3.) * .8;
     } else if (uKind == 9) {
-      // Kor çiçeği: taç yaprakları kat kat açılır ve nabız gibi atar.
       float beat = exp(-fract(uT * 1.15) * 5.) + .7 * exp(-fract(uT * 1.15 - .22) * 7.), R = max(uSize, .1) * 1.7 * (1. + .07 * beat), an = atan(d.y, d.x), sum = 0.;
       for (float i = 0.; i < 4.; i++) {
         float open = smoothstep(i * .09, i * .09 + .32, age), n = 5. + i * 2., a = an + i * .31 + uT * (.12 - i * .07), lobe = abs(cos(a * n * .5)), rr = R * open * (.34 + .22 * i) * (.42 + .58 * pow(lobe, .55));
@@ -109,11 +97,9 @@ export const castFragment = /* glsl */ `
       }
       sum = (sum + exp(-r * 34.) * (1. + beat)) * in_ * out_ * (.75 + .5 * beat); c = tone(3, clamp(.18 + sum * .32, 0., 1.)) * min(sum, 3.) * .72;
     } else if (uKind == 10) {
-      // Kum fırtınası: yatay akan ince taneler.
       float gust = smoothstep(.3, .8, noise2(vec2(p.x * 1.6 - uT * 1.9, p.y * 2.2 + 3.))), n = pow(noise2(vec2(p.x * 9. - uT * 13., p.y * 120.)), 6.) + .6 * pow(noise2(vec2(p.x * 5. - uT * 8., p.y * 46. + sin(p.x * 3. - uT * 2.) * 2.)), 5.);
       float sum = n * gust * in_ * out_; c = tone(6, .35 + .4 * n) * sum * .8;
     } else if (uKind == 11) {
-      // Alev kanatlar: omuzdan yelpaze gibi açılan tüyler, uçları kıvrık.
       float open = smoothstep(.0, .24, age) * (1. - .25 * smoothstep(.75, 1., age)), flap = sin(uT * 4.2) * .10 * smoothstep(.2, .4, age), L = .30 + uSize * 1.1, sum = 0.; vec2 w = vec2(abs(d.x) - .025, d.y - .02);
       for (float i = 0.; i < 11.; i++) {
         float k = i / 10., a = mix(-1.25, mix(-1.15, .98, 1. - k), open) + flap * (1.2 - k), len = L * (1.12 - .62 * k) * (.35 + .65 * open);
@@ -127,8 +113,7 @@ export const castFragment = /* glsl */ `
   }
 `;
 
-/** Çizilen işaretin yanan izi. v: yol boyunca, enine (-1..1), yarı genişlik, noktanın yeniliği. */
-export const inkFragment = /* glsl */ `
+export const inkFragment = `
   precision highp float; uniform float uTime, uPx, uFlare, uFade; uniform int uKind; in vec4 v; out vec4 o; ${noise}${ember}${tone}
   void main() {
     float x = v.y * v.z, along = v.x * 60., sum = 0.;
@@ -141,8 +126,7 @@ export const inkFragment = /* glsl */ `
   }
 `;
 
-/** Birleştirme gölgelendiricisine eklenen bölüm: etkiler görüntüyü büker, karartır, parlatır. */
-export const castBend = /* glsl */ `
+export const castBend = `
   uniform int uCK[2]; uniform vec4 uCA[2]; uniform float uCT[2];
   float castDark, castShade; vec3 castGlint;
   vec2 bend(vec2 uv) {
@@ -156,11 +140,9 @@ export const castBend = /* glsl */ `
         float R = .34 + size * 1.25, f = env * exp(-pow(r / R, 2.) * 1.7), a = f * 4.6; d = mat2(cos(a), sin(a), -sin(a), cos(a)) * d * (1. + f * .55);
         uv = uCA[i].xy / asp + .5 + d / asp; castShade *= 1. - .85 * env * smoothstep(.13, .02, r) - .3 * f;
       } else if (k == 4) {
-        // Su yüzeyi: çizilen yerden yayılan halkalar, eğim ışığı yakalar.
         float front = t * .62, wave = r - front, amp = exp(-t * .75) * smoothstep(.02, -.03, wave) * exp(wave * 2.6) * smoothstep(0., .05, t) * smoothstep(1., .7, age), s = sin(wave * 52.);
         uv += n * s * amp * .020 / asp; castGlint += vec3(.62, .72, .74) * pow(max(0., s * dot(n, normalize(vec2(-.5, .8)))), 5.) * amp * .85; castShade *= 1. - .30 * amp * max(0., -s);
       } else if (k == 5) {
-        // Sahne eş merkezli disklere ayrılır; her disk kendi yönünde, dişli gibi kademeli döner.
         float R = .66 * smoothstep(0., .16, age), ring = floor(r / .125);
         if (r < R && ring < 5.) {
           float turn = env * (1.1 + ring * .32) + .10 * env * smoothstep(.35, .5, fract(t * 2.5)) * (1. - smoothstep(.5, .95, fract(t * 2.5))), a = (mod(ring, 2.) < .5 ? 1. : -1.) * turn;
@@ -169,7 +151,6 @@ export const castBend = /* glsl */ `
         }
       } else if (k == 6) castDark = max(castDark, smoothstep(0., .035, age) * smoothstep(1., .82, age));
       else if (k == 10) {
-        // Rüzgâr görüntüyü tane tane sürükler; satırlar ayrı hızda kayar.
         vec2 q = (uv - .5) * asp; float gust = noise2(vec2(q.x * 1.6 - t * 1.9, q.y * 2.2 + 3.)), row = noise2(vec2(q.x * 7. - t * 5., q.y * 70.)), grain = hash(floor(uv * vec2(uAspect, 1.) * 300.) + floor(t * 12.));
         float f = env * smoothstep(.22, .75, gust); uv.x -= f * (row * .16 + grain * .045) / uAspect; uv.y += f * (grain - .5) * .022; castShade *= 1. - f * .35 * grain; castGlint += vec3(.30, .20, .10) * f * (row * .5 + .25);
       }
@@ -177,13 +158,11 @@ export const castBend = /* glsl */ `
         float e = r - t * 1.5, f = exp(-pow(e / .09, 2.)) * exp(-t * 2.1); uv -= n * f * .11 / asp; castGlint += vec3(.5, .46, .4) * f * f * .16; castShade *= 1. - .35 * exp(-pow((e + .11) / .06, 2.)) * exp(-t * 2.5);
       } else if (k == 2) castGlint += vec3(.30, .36, .40) * exp(-t * 9.) * .5;
     }
-    // Kadrajın dışına taşan örnekler kenardan geri yansır; kenar pikseli uzamaz.
     return 1. - abs(1. - abs(uv));
   }
 `;
 
-/** Parçacıkların etkilerden doğuşu. 0-1 etkiler, 2-3 çizen parmak uçları. */
-export const castSpawn = /* glsl */ `
+export const castSpawn = `
   uniform vec4 uE[4]; uniform int uEK[4]; uniform float uAspect;
   bool castBorn(vec2 key, inout vec4 a, inout vec4 v) {
     for (int i = 0; i < 4; i++) {

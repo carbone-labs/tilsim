@@ -1,6 +1,5 @@
 import type { SoundParams } from '../../shared/instruments';
 
-/** Ana zincir: sürme, süzgeç, koro, yankı, oda. */
 export class Effects {
   private f = new Float64Array(4);
   private cut = 18000;
@@ -23,7 +22,6 @@ export class Effects {
 
   process(left: Float32Array, right: Float32Array, n: number, p: SoundParams, pinch: number): void {
     const { rate, f, low } = this;
-    // Kıstırma süzgeci kapatır, bırakınca düğmenin olduğu yere açılır.
     const target = 60 * 300 ** Math.max(0, p.cutoff - pinch * 0.62);
     this.cut += 0.15 * (target - this.cut);
     const g = Math.tan(Math.PI * Math.min(0.45, this.cut / rate));
@@ -67,14 +65,13 @@ export class Effects {
       const w = at % size;
       const tap = (b: Float32Array) => b[(w - j + size) % size]! * (1 - x) + b[(w - j - 1 + size) % size]! * x;
       const el = tap(dl); const er = tap(dr);
-      // Tekrarlar sağa sola geçer ve her turda biraz koyulaşır.
       this.toneL += 0.35 * (er - this.toneL); this.toneR += 0.35 * (el - this.toneR);
       dl[w] = l + this.toneL * p.delayFeedback; dr[w] = r * 0.4 + this.toneR * p.delayFeedback;
       l += el * this.wetD * 0.8; r += er * this.wetD * 0.8;
 
       let sum = 0;
       for (let q = 0; q < 8; q++) { const v = L[q]![P[q]!]!; low[q]! += damp * (v - low[q]!); sum += low[q]!; }
-      sum *= 0.25; // Householder karışımı: 2/8
+      sum *= 0.25;
       let ol = 0; let or = 0;
       for (let q = 0; q < 8; q++) {
         const v = low[q]!;
@@ -88,7 +85,6 @@ export class Effects {
   }
 }
 
-/** Vurgu: inen alt frekans ve boğuk gürültü. */
 export class Impact {
   private t = 99; private phase = 0; private n = 0;
   constructor(private rate: number) {}
@@ -106,7 +102,6 @@ export class Impact {
   }
 }
 
-/** Tepe takip eden sınırlayıcı. Kısa bir ileri bakışla 0,97'yi hiç aşmaz. */
 export class Limiter {
   private l: Float32Array; private r: Float32Array; private at = 0; private gain = 1; private hold = 0; private need = 1;
   constructor(private rate: number) { const n = Math.round(rate * 0.002); this.l = new Float32Array(n); this.r = new Float32Array(n); }

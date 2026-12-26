@@ -10,7 +10,7 @@ import { dictionaries } from '../src/renderer/ui/i18n';
 describe('gizlilik', () => {
   it('istatistik adresi ve diğer ağ istekleri engellenir', () => {
     for (const u of ['https://odml.pa.googleapis.com/v1/log', 'http://localhost:1/', 'wss://x.y', 'file:///c:/a', 'x']) expect(isLocalRequest(u)).toBe(false);
-    expect(isLocalRequest('app://airpiano/index.html')).toBe(true);
+    expect(isLocalRequest('app://tilsim/index.html')).toBe(true);
   });
   it('index.html ile başlıktaki CSP aynı', () => {
     expect(readFileSync('src/renderer/index.html', 'utf8')).toContain(`content="${CSP}"`);

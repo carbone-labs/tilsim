@@ -6,7 +6,6 @@ import type { DrawMode, ScaleId } from '../shared/types';
 import type { Quality } from './stage/stage';
 import type { Lang } from './ui/i18n';
 
-/** auto: el takibi yavaşlayınca büyü kendini hafifletir. */
 export type QualityChoice = Quality | 'auto';
 
 export interface Settings extends SoundParams {
@@ -30,11 +29,10 @@ const CHOICES: Partial<Record<keyof Settings, readonly string[]>> = {
   draw: ['mouth', 'finger'], instrument: PATCHES.map((p) => p.id), scale: Object.keys(SCALES), quality: ['auto', 'low', 'medium', 'high'], lang: ['tr', 'en'], spellLeft: SPELL_CHOICES, spellRight: SPELL_CHOICES, naming: ['letters', 'solfege'],
 };
 
-/** Bozuk ya da eski kayıt uygulamanın açılmasını engellemesin: yalnızca geçerli alanlar alınır. */
 export function parseSettings(json: string | null): Settings {
   const out: Settings = { ...DEFAULTS };
   let saved: Record<string, unknown> | null = null;
-  try { saved = JSON.parse(json ?? '{}') as Record<string, unknown> | null; } catch { /* varsayılanlar */ }
+  try { saved = JSON.parse(json ?? '{}') as Record<string, unknown> | null; } catch { }
   for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) {
     let v = saved?.[k];
     if (k === 'casts') { const m = (v && typeof v === 'object' ? v : {}) as Partial<CastMap>; out.casts = Object.fromEntries(SIGNS.map((s) => [s, CAST_CHOICES.includes(m[s]!) ? m[s] : DEFAULT_CASTS[s]])) as CastMap; continue; }

@@ -8,7 +8,6 @@ const sine = (phase: number) => {
   const i = x | 0;
   return SINE[i]! + (x - i) * (SINE[i + 1]! - SINE[i]!);
 };
-/** Köşeleri yumuşatarak katlanmayı (aliasing) bastırır. */
 const blep = (t: number, dt: number) => {
   if (t < dt) { const x = t / dt; return x + x - x * x - 1; }
   if (t > 1 - dt) { const x = (t - 1) / dt; return x * x + x + x + 1; }
@@ -18,7 +17,6 @@ const blep = (t: number, dt: number) => {
 interface Unit { kind: 0 | 1 | 2 | 3; ratio: number; level: number; decay: number; pan: number; phase: number; amp: number; inc: number; l: number; r: number }
 const CHUNK = 32;
 
-/** Bir sesin tek sesi: sinüs kısmiler, osilatör katmanları ve soluk gürültüsü; ardından zarflı süzgeç. */
 export class Voice {
   private units: Unit[] = [];
   private midiA = 60; private midiB = 60; private target = 60;
@@ -35,7 +33,6 @@ export class Voice {
   private asked: [boolean, number, number, number] = [false, 60, 0, 0.5];
   constructor(private rate: number, private patch: Patch) { this.build(patch); }
 
-  /** Ses değişirken eskisi kısaca söner, sonra yenisi girer; tıklama olmaz. */
   load(patch: Patch): void {
     if (this.env < 1e-3) this.build(patch);
     else this.next = patch;
@@ -62,7 +59,6 @@ export class Voice {
     if (on) {
       this.target = midi + this.patch.transpose;
       if (!this.sounding) {
-        // Kapalıyken taşınan elin geçtiği notalar duyulmasın.
         if (this.env < 0.02) this.midiA = this.midiB = this.target;
         this.age = 0;
         this.filterEnv = 0.35 + velocity * 0.65;
@@ -87,7 +83,6 @@ export class Voice {
     if (!this.active) return;
     const p = this.patch;
     const co = (tau: number) => 1 - Math.exp(-1 / (tau * this.rate));
-    // Sert açılış atağı kısaltır, yavaş açılış uzatır.
     const rise = co((p.attack * (this.age < 1 ? 2 ** (1.6 - this.hit * 3) : 0.3)) / 2 + 0.002);
     const fall = co(this.next ? 0.006 : this.sounding ? 0.03 : p.release);
     const glide = co(p.glide);
@@ -152,7 +147,6 @@ export class Voice {
           l += x;
           r += x;
         }
-        // Durum değişkenli süzgeç (Zavalishin/Simper biçimi), kanal başına bir tane.
         let v3 = l - s[1]!;
         let v1 = a1 * s[0]! + a2 * v3;
         let v2 = s[1]! + a2 * s[0]! + a3 * v3;

@@ -1,21 +1,17 @@
 import { ember, noise, stroke, tone } from './shaders';
 
-const camera = /* glsl */ `uniform sampler2D map; uniform vec2 cover; vec3 cam(vec2 v) { vec2 u = (v - .5) * cover + .5; return texture(map, vec2(1. - u.x, u.y)).rgb; }`;
-const fbm = /* glsl */ `float fbm(vec2 q) { return noise2(q) * .52 + noise2(q * 2.07 + 13.1) * .27 + noise2(q * 4.3 + 31.7) * .14 + noise2(q * 8.9 + 7.9) * .07; }`;
+const camera = `uniform sampler2D map; uniform vec2 cover; vec3 cam(vec2 v) { vec2 u = (v - .5) * cover + .5; return texture(map, vec2(1. - u.x, u.y)).rgb; }`;
+const fbm = `float fbm(vec2 q) { return noise2(q) * .52 + noise2(q * 2.07 + 13.1) * .27 + noise2(q * 4.3 + 31.7) * .14 + noise2(q * 8.9 + 7.9) * .07; }`;
 
-/* ---- Kıvılcım Geçidi ---- */
-// Kenarın biçimi iki geçişte de aynı olmalı: pencere ile alev aynı eğriyi izler.
-const rim = /* glsl */ `
+const rim = `
   float rimAt(vec2 d, float t) { return 1. + (noise2(d * 1.7 + t * .9) - .5) * .10 + (noise2(d * 5.5 - t * 2.1) - .5) * .045; }
 `;
-/** Geçidin öteki yanı: sıradağlar, sis ve alçak bir ay. Katmanlar elin konumuna göre farklı hızda kayar. */
-export const windowFragment = /* glsl */ `
+export const windowFragment = `
   precision highp float; uniform float uTime, uR, uPitch, uPower, uPx; uniform vec2 uC; uniform vec3 uN; in vec2 p; out vec4 o;
   ${noise}${fbm}${rim}
   void main() {
     float r = length(p); vec2 d = p / max(r, 1e-3); float edge = rimAt(d, uTime);
     if (r > edge + .01) discard;
-    // Kenara doğru mercek gibi bükülür; eğim bakış yönünü değiştirir.
     vec2 q = p * (1. - .16 * r * r) * uR * 1.55 + uN.xy * .34;
     float yaw = uC.x * .5 + uPitch * .9;
     vec2 sky = vec2(q.x + yaw * .25, q.y);
@@ -35,25 +31,22 @@ export const windowFragment = /* glsl */ `
       float below = top - h;
       if (below < -.004) continue;
       vec3 rock = mix(vec3(.17, .29, .31), vec3(.008, .018, .024), pow(near, .7));
-      // Ay ışığı sırtları yalar, vadileri sis doldurur.
       rock += vec3(.55, .54, .44) * smoothstep(.022, .0, below) * (1. - near * .6) * noise2(vec2(x * 15., 2.));
       float mist = smoothstep(.02, .20, below) * (.55 + .45 * noise2(vec2(x * 2. - uTime * .12, h * 14.)));
       rock = mix(rock, vec3(.33, .46, .46) * (1. - near * .62), mist * (.85 - near * .3));
       c = mix(c, rock, smoothstep(-.003, .003, below));
     }
-    // Kenardaki ateş içeriyi yalar.
     c += vec3(1.3, .36, .05) * exp(-(edge - r) * 9.) * (.35 + .7 * uPower);
     c *= .75 + .5 * smoothstep(1., .2, r);
     float a = smoothstep(edge + .005, edge - .012, r); o = vec4(c * a, a);
   }
 `;
-export const rimFragment = /* glsl */ `
+export const rimFragment = `
   precision highp float; uniform float uTime, uPower, uPx, uFlash, uSpin, uDraw; in vec2 p; out vec4 o;
   ${noise}${ember}${rim}
   void main() {
     float r = length(p); if (r < .55) discard;
     vec2 d = p / r; float edge = rimAt(d, uTime), e = r - edge, core = 0., glow = 0.;
-    // Birbirine dolanan akkor teller.
     for (float i = 0.; i < 5.; i++) {
       float a = uSpin * (1. + i * .16); vec2 k = mat2(cos(a), -sin(a), sin(a), cos(a)) * d;
       float off = (noise2(k * (2.6 + i) + i * 7. + uTime * .7) - .5) * .11 + (noise2(k * 11. + i * 3. - uTime * 1.6) - .5) * .028;
@@ -61,7 +54,6 @@ export const rimFragment = /* glsl */ `
       float lit = smoothstep(.26, .46, noise2(k * 4.2 + i * 5. + uTime));
       core += smoothstep(w + uPx, w * .3, x) * lit * 1.25; glow += lit * .0052 / (x + .012) * smoothstep(.10, 0., x);
     }
-    // Teğet yönde uzayan alevler; dışa uzun, içe kısa.
     float reach = e > 0. ? 1. : 3.2, l = abs(e) * reach, b = atan(d.y, d.x) - uSpin * 1.15 + e * 3.4;
     vec3 q = vec3(cos(b) * 4.4, sin(b) * 4.4, l * 4. - uTime * 2.1);
     float m = noise3(q) * .52 + noise3(q * 2.6 + 5.) * .3 + noise3(q * vec3(6.7, 6.7, 3.)) * .18;
@@ -73,14 +65,12 @@ export const rimFragment = /* glsl */ `
   }
 `;
 
-/* ---- Ayna Kırığı ---- */
-const shards = /* glsl */ `
+const shards = `
   uniform float uTime, uDraw, uPower, uPitch, uKick, uPull, uPx, uSeed, uFlash;
   const float TAU = 6.2831853;
   struct Shard { float id, edge, live; vec2 mid; };
   float cut(float j, float s) { return j < .5 ? .0 : j < 1.5 ? .20 + .10 * hash(vec2(s, 1.)) : j < 2.5 ? .42 + .14 * hash(vec2(s, 2.)) : j < 3.5 ? .70 + .16 * hash(vec2(s, 3.)) : .94 + .46 * hash(vec2(s, 4.)); }
   float spoke(float i) { return (i + .72 * (hash(vec2(mod(i, 15.), uSeed)) - .5)) / 15. * TAU; }
-  // Camdaki gerçek kırık: merkezden çıkan düzensiz ışınlar ve aralarındaki düz kirişler.
   Shard shardAt(vec2 q) {
     float a = mod(atan(q.y, q.x), TAU), i = floor(a / TAU * 15.);
     if (a < spoke(i)) i--; else if (a >= spoke(i + 1.)) i++;
@@ -91,7 +81,6 @@ const shards = /* glsl */ `
     float lo = cut(j, s), hi = cut(j + 1., s), r = length(q);
     float side = min(r * sin(clamp(abs(a - a0), 0., 1.5)), r * sin(clamp(abs(a1 - a), 0., 1.5)));
     Shard x; x.id = hash(vec2(s * 5.3, j + 2.)); x.edge = min(side, min(j < .5 ? 9. : along - lo, hi - along)); x.mid = m * (lo + hi) * .5;
-    // Bazı büyük parçalar bir kez daha çatlar.
     if (j > .5 && x.id > .45) {
       float t = x.id * 40.; vec2 n = vec2(cos(t), sin(t)); float c = dot(q - x.mid, n);
       x.edge = min(x.edge, abs(c)); if (c > 0.) { x.id = fract(x.id * 7.7); x.mid += n * .06; } else x.mid -= n * .06;
@@ -101,13 +90,11 @@ const shards = /* glsl */ `
     return x;
   }
 `;
-/** Kamera görüntüsünün nereden okunacağını yazar: xy kayma, z parça parlaklığı, w kapsama. */
-export const shardFragment = /* glsl */ `
+export const shardFragment = `
   precision highp float; uniform vec3 uU, uV; uniform float uR, uAspect; in vec2 p; out vec4 o; ${noise}${shards}
   void main() {
     Shard s = shardAt(p); if (s.live < .02) discard;
     float amount = s.live * (.35 + .9 * uPower + uKick * 1.6), h = s.id * TAU, wob = sin(uTime * (.5 + s.id) + h);
-    // Parça yerinden oynar: dışa kayar, kendi çevresinde döner; kimisi görüntüyü ayna gibi katlar.
     vec2 shift = normalize(s.mid + 1e-4) * (.05 + .16 * s.id + wob * .025) * amount;
     float t = (s.id - .5) * .8 * amount + wob * .05; vec2 x = p - s.mid;
     x = mat2(cos(t), -sin(t), sin(t), cos(t)) * x;
@@ -118,12 +105,11 @@ export const shardFragment = /* glsl */ `
     o = vec4(v / vec2(uAspect, 1.), mix(1., mix(.62, 1.42, facet * facet), smoothstep(.12, .45, length(p))), s.live);
   }
 `;
-export const glintFragment = /* glsl */ `
+export const glintFragment = `
   precision highp float; in vec2 p; out vec4 o; ${noise}${shards}
   void main() {
     Shard s = shardAt(p); if (s.live < .02) discard;
     float r = length(p), along = atan(p.y, p.x);
-    // Kırık yüzeyi ışığı yer yer yakalar: çizgi her yerde aynı parlaklıkta değildir.
     float catch_ = pow(noise2(p * 4.5 + vec2(uTime * .35, s.id * 9.)), 4.) * 5. * smoothstep(.04, .4, r);
     float w = .0006 + .0040 * hash(vec2(s.id, 3.)) * noise2(p * 13.);
     float line = smoothstep(w + uPx * 1.1, w * .3, s.edge) * (.07 + catch_);
@@ -138,15 +124,13 @@ export const glintFragment = /* glsl */ `
   }
 `;
 
-/* ---- Enerji Kırbacı ---- */
-export const whipVertex = /* glsl */ `
+export const whipVertex = `
   in vec2 point; in vec4 info; uniform float uAspect; out vec4 v;
   void main() { v = info; gl_Position = vec4(point.x * 2. / uAspect, point.y * 2., 0., 1.); }
 `;
-export const whipFragment = /* glsl */ `
+export const whipFragment = `
   precision highp float; uniform float uTime, uPower, uPx, uKick; in vec4 v; out vec4 o; ${noise}${ember}${tone}
   void main() {
-    // v: ip boyunca konum, enine konum (-1..1), yarı genişlik, çatal numarası.
     float s = v.x, x = v.y * v.z, sum = 0., halo = 0., thick = mix(1., .3, s);
     for (float i = 0.; i < 5.; i++) {
       float t = uTime * (2.2 + i * .5) + v.w * 9.;
@@ -156,7 +140,6 @@ export const whipFragment = /* glsl */ `
       sum += on * smoothstep(w + uPx * 1.2, w * .3, d) * (i < 1. ? 1.4 : .6);
       halo += on * .0004 / (d + .0035) * smoothstep(v.z, 0., d);
     }
-    // İp boyunca akan yük paketleri.
     float pulse = pow(.5 + .5 * sin(s * 21. - uTime * 13.), 6.) * (.4 + uPower);
     float fade = smoothstep(0., .03, s) * mix(1., smoothstep(1., .72, s), step(.5, v.w)) * smoothstep(1., .8, abs(v.y));
     float power = (.5 + .8 * uPower + uKick) * fade;
@@ -165,8 +148,7 @@ export const whipFragment = /* glsl */ `
   }
 `;
 
-/* ---- Zaman Halkaları ---- */
-export const ringFragment = /* glsl */ `
+export const ringFragment = `
   precision highp float;
   uniform int uLayer; uniform float uTime, uDraw, uPower, uSpin, uPx, uFlash, uFan; uniform sampler2D uMask; uniform vec2 uRes;
   in vec2 p; in float depth; out vec4 o; ${noise}${ember}${tone}${stroke}
@@ -176,24 +158,20 @@ export const ringFragment = /* glsl */ `
     float a = at + uSpin, f = fract(a / TAU), id = float(uLayer);
     stroke(r - 1., .016, f, 4., id * .21, 2.2);
     stroke(r - .80, .010, fract(-f), 4., .4 + id * .13, 1.7);
-    // Kadran: yalnızca çentikler, geçen zaman kadarı yanar.
     float n = uLayer == 1 ? 36. : 60., x = abs(fract(f * n) - .5) / n * TAU * r, c = floor(f * n), big = step(mod(c, uLayer == 1 ? 3. : 5.), .5);
     float past = smoothstep(.0, .25, fract(f - uTime * .07 * (1. + id * .5))), inner = mix(.91, .845, big);
     if (r > inner && r < .975) stroke(x, .008 + .006 * big, f, 9., .15, 1.7 * (.35 + .9 * past) * (.7 + .5 * big));
-    // Tarayan ibre.
     float sweep = fract(f - uTime * (.11 + id * .05)); 
     float band = smoothstep(.80, .83, r) * smoothstep(1., .97, r);
     glow += band * pow(sweep, 18.) * .16 * (.4 + .6 * noise2(vec2(f * 90., r * 30.))); heat += band * smoothstep(.996, 1., sweep);
     if (r > 1.02 && r < 1.04 + .12 * uFan * hash(vec2(c, floor(uTime * 8.)))) stroke(x, .005, f, 7., .6, .8);
-    // Bileğin arkasında kalan yarı örtülür.
     float behind = depth < 0. ? 1. - smoothstep(.02, .22, texture(uMask, gl_FragCoord.xy / uRes).r) : 1.;
     float power = (.7 + .9 * uPower + uFlash) * behind * (depth < 0. ? .6 : 1.), core = min(heat, 2.6) * power, halo = min(glow, 1.6) * power;
     o = vec4(tone(4, clamp(.32 + core * .32, 0., 1.)) * core * .85 + tone(4, clamp(.15 + halo * .22, 0., .8)) * halo * .26, 1.);
   }
 `;
 
-/* ---- Elin geçmişteki ve astral siluetleri: dört kanal, dört ayrı an ---- */
-export const ghostVertex = /* glsl */ `
+export const ghostVertex = `
   in vec4 seg; in vec2 rad; uniform float uAspect; out vec2 q; out vec4 s; flat out float r; flat out int chan;
   void main() {
     vec2 d = seg.zw - seg.xy; float l = length(d); vec2 t = l > 1e-5 ? d / l : vec2(1., 0.), n = vec2(-t.y, t.x);
@@ -201,12 +179,12 @@ export const ghostVertex = /* glsl */ `
     gl_Position = vec4(q.x * 2. / uAspect, q.y * 2., 0., 1.);
   }
 `;
-export const ghostFragment = /* glsl */ `
+export const ghostFragment = `
   precision highp float; in vec2 q; in vec4 s; flat in float r; flat in int chan; out vec4 o;
   void main() { vec2 e = s.zw - s.xy, w = q - s.xy; float d = length(w - e * clamp(dot(w, e) / max(1e-7, dot(e, e)), 0., 1.));
     o = vec4(chan == 0, chan == 1, chan == 2, chan == 3) * clamp(1. - d / r, 0., 1.); }
 `;
-export const echoFragment = /* glsl */ `
+export const echoFragment = `
   precision highp float; uniform sampler2D uGhost; uniform vec4 uAmount; uniform int uKinds[2]; uniform float uTime, uAspect; in vec2 vUv; out vec4 o;
   ${noise}${ember}${tone}
   void main() {
@@ -218,7 +196,6 @@ export const echoFragment = /* glsl */ `
       int kind = uKinds[i / 2]; float f = kind == 4 ? sharp[i] : loose[i]; if (f <= .0) continue;
       float n = noise2(q * 9. + vec2(uTime * .4, float(i) * 9.));
       if (kind == 4) {
-        // Geçmiş an: dış çizgi ve zaman dilimleri gibi yatay tarama.
         float line = smoothstep(.03, .09, f) * smoothstep(.26, .12, f), slice = smoothstep(.55, .9, sin(q.y * 330. + uTime * 5.) * .5 + .5);
         c += tone(4, .30 + .28 * line * n) * (line * (.35 + .9 * n) + slice * .10 * smoothstep(.1, .4, f)) * uAmount[i];
       } else {
@@ -230,13 +207,11 @@ export const echoFragment = /* glsl */ `
   }
 `;
 
-/* ---- Duman ve Kül: elin çevresindeki kor ---- */
-export const coreFragment = /* glsl */ `
+export const coreFragment = `
   precision highp float; uniform float uTime, uPower, uFlash, uDraw, uSpin; in vec2 p; out vec4 o; ${noise}${ember}${tone}
   void main() {
     float r = length(p); if (r > 1.) discard;
     float a = uSpin * .6 + r * 2.2; vec2 q = mat2(cos(a), -sin(a), sin(a), cos(a)) * p;
-    // Soğuyan kabuğun altındaki kor damarları.
     float n = noise3(vec3(q * 5., uTime * .5)) * .6 + noise3(vec3(q * 12., uTime * .8)) * .4;
     float vein = pow(1. - abs(n * 2. - 1.), 9.) * smoothstep(.95, .1, r);
     float beat = .7 + .3 * noise2(vec2(uTime * 5., 1.)), power = (.4 + uPower) * uDraw * beat;
@@ -244,8 +219,7 @@ export const coreFragment = /* glsl */ `
   }
 `;
 
-/* ---- Sıvı çözücü ---- */
-export const forceFragment = /* glsl */ `
+export const forceFragment = `
   precision highp float; uniform sampler2D uVelocity, uDye, uGhost; uniform float uDt, uTime, uAspect;
   uniform vec2 uC[2], uHV[2]; uniform float uR[2], uSpinV[2], uPull[2], uKick[2], uLife[2]; uniform int uKind[2]; in vec2 vUv; out vec4 o; ${noise}
   void main() {
@@ -267,21 +241,20 @@ export const forceFragment = /* glsl */ `
     o = vec4(clamp(v, -4., 4.), 0., 1.);
   }
 `;
-export const divergenceFragment = /* glsl */ `
+export const divergenceFragment = `
   precision highp float; uniform sampler2D uVelocity; uniform vec2 uCell; in vec2 vUv; out vec4 o;
   void main() { o = vec4(.5 * (texture(uVelocity, vUv + vec2(uCell.x, 0.)).x - texture(uVelocity, vUv - vec2(uCell.x, 0.)).x + texture(uVelocity, vUv + vec2(0., uCell.y)).y - texture(uVelocity, vUv - vec2(0., uCell.y)).y), 0., 0., 1.); }
 `;
-export const pressureFragment = /* glsl */ `
+export const pressureFragment = `
   precision highp float; uniform sampler2D uPressure, uDivergence; uniform vec2 uCell; in vec2 vUv; out vec4 o;
   void main() { o = vec4((texture(uPressure, vUv + vec2(uCell.x, 0.)).x + texture(uPressure, vUv - vec2(uCell.x, 0.)).x + texture(uPressure, vUv + vec2(0., uCell.y)).x + texture(uPressure, vUv - vec2(0., uCell.y)).x - texture(uDivergence, vUv).x) * .25, 0., 0., 1.); }
 `;
-export const projectFragment = /* glsl */ `
+export const projectFragment = `
   precision highp float; uniform sampler2D uPressure, uVelocity; uniform vec2 uCell; in vec2 vUv; out vec4 o;
   void main() { vec2 g = .5 * vec2(texture(uPressure, vUv + vec2(uCell.x, 0.)).x - texture(uPressure, vUv - vec2(uCell.x, 0.)).x, texture(uPressure, vUv + vec2(0., uCell.y)).x - texture(uPressure, vUv - vec2(0., uCell.y)).x);
     o = vec4(texture(uVelocity, vUv).xy - g, 0., 1.); }
 `;
-/** Boya: r duman, g astral iz, b sıcaklık. */
-export const dyeFragment = /* glsl */ `
+export const dyeFragment = `
   precision highp float; uniform sampler2D uVelocity, uDye, uGhost; uniform float uDt, uTime, uAspect;
   uniform vec2 uC[2]; uniform float uR[2], uLife[2], uPower[2], uFlash[2]; uniform int uKind[2]; in vec2 vUv; out vec4 o; ${noise}
   void main() {
@@ -298,8 +271,7 @@ export const dyeFragment = /* glsl */ `
     o = vec4(min(d.rgb, vec3(2.2, 1.6, 2.5)), 1.);
   }
 `;
-/** Dumanı ve astral izi örtü katmanına çizer (önceden çarpılmış alfa). */
-export const veilFragment = /* glsl */ `
+export const veilFragment = `
   precision highp float; uniform sampler2D uDye, uFlow, uGhost; uniform float uTime, uAspect, uFade;
   uniform vec2 uC[2], uShift[2]; uniform float uLife[2], uPower[2], uFlash[2], uGrow[2]; uniform int uKind[2]; in vec2 vUv; out vec4 o;
   ${noise}${ember}${tone}${camera}
@@ -308,7 +280,6 @@ export const veilFragment = /* glsl */ `
     vec2 k = vec2(uAspect, 1.), q = (vUv - .5) * k; vec4 d = texture(uDye, vUv); vec2 v = texture(uFlow, vUv).xy;
     vec3 c = vec3(0.); float a = 0.;
     if (d.r + d.g > .004) {
-      // Ayrıntı akışla taşınır; iki evre dönüşümlü yenilenir, doku sündürülmez.
       float t = uTime * .8, f0 = fract(t), f1 = fract(t + .5), w = abs(1. - 2. * f0);
       float n = mix(puffs(q - v * f0 * .5 + floor(t) * 3.7), puffs(q - v * f1 * .5 + floor(t + .5) * 5.3), w);
       if (d.r > .004) {
@@ -318,7 +289,6 @@ export const veilFragment = /* glsl */ `
           if (uKind[h] != 6) continue;
           vec2 to = uC[h] - q; float dist = length(to), tau = 0.;
           for (float i = 1.; i < 6.; i++) tau += texture(uDye, vUv + to * (i / 6.) * min(1., .22 / max(dist, 1e-3)) / k).r;
-          // Avuçtaki kor dumanı içeriden aydınlatır; yoğun yerlerde ışık boğulur.
           light += tone(6, .78 - dist * 1.1) * (.35 + 1.5 * uPower[h]) * uLife[h] * exp(-tau * .30) / (1. + dist * dist * 20.) * (.15 + 1.5 * n * n) * 1.7 + tone(6, .8) * uFlash[h] * exp(-dist * 8.);
         }
         light += tone(6, .3 + d.b * .4) * d.b * .30 * n;
@@ -331,13 +301,11 @@ export const veilFragment = /* glsl */ `
         c += tone(5, .30 + .34 * h * n) * h * .50 * (1. - a); a += h * .20 * (1. - a);
       }
     }
-    // Astral kopyanın içi: elin o anki görüntüsü, ışığa çevrilmiş.
     vec4 g = texture(uGhost, vUv);
     for (int h = 0; h < 2; h++) {
       if (uKind[h] != 5 || uLife[h] < .01) continue;
       vec2 back = (q - uC[h] - uShift[h]) / uGrow[h] + uC[h] + (vec2(noise2(q * 13. + uTime), noise2(q * 13. + 9. - uTime)) - .5) * .008;
       float l = dot(cam(back / k + .5), vec3(.3, .6, .1)), m = smoothstep(.02, .22, h == 0 ? g.r : g.b) * uLife[h] * (.75 + .25 * sin(q.y * 60. - uTime * 3.) * noise2(q * 6.));
-      // Yer yer dumana çözülür; kenara doğru yoğunlaşır, ortası neredeyse boştur.
       float f = h == 0 ? g.r : g.b, eaten = smoothstep(.30, .62, puffs(q * .55 - vec2(0., uTime * .05)) + .18), shell = mix(1., .34, smoothstep(.05, .6, f));
       vec2 e = vec2(.004) / k; float relief = l - dot(cam((back + vec2(.004, -.004)) / k + .5), vec3(.3, .6, .1));
       vec3 body = mix(vec3(.62, .70, .74), vec3(1.05, 1.0, .88), l) * (.10 + l * l * 1.5 + abs(relief) * 5.) * (.55 + .7 * uPower[h]);

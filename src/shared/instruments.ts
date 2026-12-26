@@ -1,23 +1,17 @@
-/** Seslerin tarifi. Hepsi kodla sentezlenir, örnek kayıt yoktur. */
 export type InstrumentId = 'theremin' | 'strings' | 'choir' | 'pad' | 'bass' | 'lead' | 'bell' | 'glass' | 'organ' | 'flute';
 
-/** Osilatör katmanı. shape: 0 testere, 1 kare, 2 üçgen. */
 interface Osc { shape: 0 | 1 | 2; ratio: number; level: number; voices: number; detune: number }
-/** Sinüs kısmi: decay saniyede kaç dB söner (0 = sönmez). */
 interface Partial { ratio: number; level: number; decay: number }
 
 export interface Patch {
   id: InstrumentId;
   partials: Partial[]; oscs: Osc[];
-  /** Sabit duran gövde rezonansları [Hz, genişlik, kazanç]. */
   body: [number, number, number][];
   noise: number; noiseHz: number;
   attack: number; release: number;
-  /** Süzgeç: temel frekansın katı olarak kesim, zarfın açtığı miktar (oktav), zarf sönme süresi. */
   cutoff: number; envelope: number; decay: number; resonance: number;
   drive: number; vibratoHz: number; vibratoCents: number; vibratoDelay: number;
   glide: number; width: number; gain: number;
-  /** Oktav kaydırma, yarım ton. */
   transpose: number;
 }
 

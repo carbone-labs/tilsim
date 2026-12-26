@@ -1,4 +1,3 @@
-/** One Euro filtresi (Casiez, Roussel, Vogel 2012): yavaşken titremeyi alır, hızlıyken gecikmez. */
 export class OneEuro {
   private x = 0;
   private dx = 0;

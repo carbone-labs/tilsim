@@ -7,7 +7,6 @@ const scope = self as unknown as { postMessage(m: ModelEvent): void; onmessage: 
 
 let model: HandLandmarker;
 let stamp = 0;
-/** Tek el arayan model: eli bulduktan sonra pahalı avuç aramasını atlar, yalnızca parmakları çözer. */
 async function init(base: string, delegate: 'GPU' | 'CPU'): Promise<void> {
   const fileset = await FilesetResolver.forVisionTasks(new URL('wasm', base).href, true);
   const create = (d: 'GPU' | 'CPU') => HandLandmarker.createFromOptions(fileset, {
@@ -16,7 +15,7 @@ async function init(base: string, delegate: 'GPU' | 'CPU'): Promise<void> {
     minHandDetectionConfidence: 0.55, minHandPresenceConfidence: 0.55, minTrackingConfidence: 0.5,
   });
   try { model = await create(delegate); } catch { delegate = 'CPU'; model = await create('CPU'); }
-  model.detectForVideo(new ImageData(480, 270), (stamp = 1)); // İlk çalıştırma yavaştır; çalarken değil şimdi olsun.
+  model.detectForVideo(new ImageData(480, 270), (stamp = 1));
   scope.postMessage({ type: 'ready', delegate });
 }
 const fail = (e: unknown) => scope.postMessage({ type: 'error', message: e instanceof Error ? e.message : String(e) });

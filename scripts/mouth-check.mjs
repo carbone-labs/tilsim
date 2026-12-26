@@ -1,11 +1,9 @@
-// Ağızla çizim zincirini uçtan uca dener: sahte kamera, yüz ve el modeli, işaret tanıma, etki.
-// Kullanım: node scripts/fake-hands.mjs yuz.y4m yuz && node scripts/mouth-check.mjs yuz.y4m <çıktı klasörü>
 import { mkdtempSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { _electron } from 'playwright-core';
 const [video, out] = process.argv.slice(2); mkdirSync(out, { recursive: true });
-const app = await _electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'airpiano-'))}`, '--offscreen-test', '--mute-audio', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`] });
+const app = await _electron.launch({ args: ['.', `--user-data-dir=${mkdtempSync(join(tmpdir(), 'tilsim-'))}`, '--offscreen-test', '--mute-audio', '--use-fake-device-for-media-stream', `--use-file-for-fake-video-capture=${video}`] });
 const p = await app.firstWindow(); p.on('console', (m) => /error/.test(m.type()) && !/odml/.test(m.text()) && console.log(m.text().slice(0, 300)));
 await p.waitForSelector('body[data-delegate]'); await p.click('#tab-signs');
 const watch = p.evaluate(async () => {

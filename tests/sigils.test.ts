@@ -6,9 +6,7 @@ import type { CastEvent, PlayConfig, TrackedHand } from '../src/shared/types';
 import { ASPECT, pose } from './helpers';
 
 const DRAWN = SIGNS.filter((s) => s !== 'flick' && s !== 'push');
-/** Tekrarlanabilir rastlantı. */
 const random = (seed: number) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 2 ** 32; };
-/** Titrek, eğik, orantısı bozuk el çizimi. */
 function shaky(p: Path, r: () => number, amount = 0.07): Path {
   const a = (r() - 0.5) * 0.4; const sx = 0.85 + r() * 0.3; const f = 2 + r() * 5; const h = r() * 6;
   return p.map(([x, y], i) => { const X = x * sx + amount * Math.sin(i / f + h) + (r() - 0.5) * 0.04; const Y = y + amount * Math.cos(i / f + h * 2) + (r() - 0.5) * 0.04; return [X * Math.cos(a) - Y * Math.sin(a), X * Math.sin(a) + Y * Math.cos(a)]; });
@@ -37,7 +35,6 @@ describe('çizilen işaretler', () => {
 const cfg: PlayConfig = { lowMidi: 48, octaves: 3, swap: false, root: 0, scale: 'chromatic', snap: 0, draw: 'finger' };
 class Player {
   p = new Performer(); t = 0; casts: CastEvent[] = [];
-  /** every: modelin kaç karede bir sonuç verdiği. Ara karelerde parmaklar eski sonuçtan gelir. */
   constructor(private every = 1) {}
   private n = 0; private at = 0;
   step(...hands: TrackedHand[]) {
@@ -79,7 +76,6 @@ describe('havada çizim', () => {
   });
 });
 describe('şıklatma ve itme', () => {
-  /** Orta parmak ucu başparmağa (k=0) ya da avuca (k=1) dayalı el. */
   const snap = (k: number): TrackedHand => {
     const h = pose('right', { fingers: [0.8, 0.5, 0.1, 0.1] }); const lm = h.landmarks.map((p) => ({ ...p })); const w = lm[0]!; const m = lm[9]!;
     const place = (i: number, u: number, v: number) => { lm[i] = { x: w.x + (u * 0.2) / ASPECT, y: w.y + (m.y - w.y) * v, z: 0 }; };
@@ -99,7 +95,6 @@ import { Mouth } from '../src/renderer/tracking/mouth';
 describe('ağız açıkken iki elle çizim', () => {
   const byMouth: PlayConfig = { ...cfg, draw: 'mouth' };
   const OPEN = [1, 1, 1, 1] as typeof FIST;
-  /** Verilen yolları iki elle aynı anda çizer; ağız çizim boyunca açıktır. */
   const perform = (left: Path | null, right: Path | null, o: { fingers?: typeof FIST; close?: boolean; pauseAt?: number; every?: number } = {}) => {
     const p = new Performer(); let t = 0; const casts: CastEvent[] = []; let missed: SignId | null = null; let on = false;
     const hands = (k: number, f: typeof FIST) => ([['left', left], ['right', right]] as const).flatMap(([side, path]) => { if (!path) return []; const [x, y] = path[Math.min(path.length - 1, Math.floor(k * path.length))]!; return [pose(side, { x: (side === 'left' ? 0.3 : 0.7) + (x * 0.2) / ASPECT, y: 0.55 + y * 0.2, fingers: f })]; });
@@ -115,7 +110,7 @@ describe('ağız açıkken iki elle çizim', () => {
   it('iki el iki ayrı işaret çizebilir', () => { expect(perform(trace('triangle'), trace('spiral')).signs.sort()).toEqual(['spiral', 'triangle']); });
   it('iki elin aynı işareti tek ve büyük etkidir', () => { const r = perform(trace('circle'), trace('circle')); expect(r.signs).toEqual(['circle']); expect(r.casts[0]!.size).toBeGreaterThan(0.3); });
   it('iki el bir çemberin ve kalbin iki yarısını çizebilir', () => {
-    const gap = (0.4 * ASPECT) / 0.2 / 2; // Eller kadrajda ayrı yerlerden başlar; yarılar ortada buluşur.
+    const gap = (0.4 * ASPECT) / 0.2 / 2;
     for (const sign of ['circle', 'heart'] as const) { const p = trace(sign); expect(perform(shift([...p.slice(32)].reverse(), gap), shift(p.slice(0, 32), -gap), { fingers: FIST }).signs, sign).toEqual([sign]); }
   });
   it('çizerken nota çalmaz, duran eller hiçbir şey başlatmaz', () => {

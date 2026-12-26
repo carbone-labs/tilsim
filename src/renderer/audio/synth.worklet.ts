@@ -16,7 +16,6 @@ export type SynthEvent = MeterFrame | { type: 'audio'; samples: Int16Array; last
 
 const SCOPE = 512;
 const RECORD_CHUNK = 16384;
-/** Takip bu kadar susarsa (donma, kamera kopması) nota asılı kalmaz. */
 const STALL_SECONDS = 0.6;
 
 class Synth extends AudioWorkletProcessor {

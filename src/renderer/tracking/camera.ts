@@ -12,13 +12,11 @@ export async function openCamera(deviceId: string): Promise<MediaStream> {
   try {
     return await navigator.mediaDevices.getUserMedia({ video: deviceId ? { ...base, deviceId: { exact: deviceId } } : base });
   } catch (e) {
-    // Seçili kamera sökülmüşse başka bir kamerayla devam et.
     if (deviceId && e instanceof DOMException && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) return openCamera('');
     throw e;
   }
 }
 
-/** Kareler arayüz iş parçacığına uğramadan worker'a akar; geride kalınırsa eski kare atılır. */
 export function frameStream(track: MediaStreamTrack): ReadableStream<VideoFrame> {
   const Processor = (globalThis as unknown as { MediaStreamTrackProcessor: new (o: { track: MediaStreamTrack; maxBufferSize: number }) => { readable: ReadableStream<VideoFrame> } }).MediaStreamTrackProcessor;
   return new Processor({ track, maxBufferSize: 1 }).readable;

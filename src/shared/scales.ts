@@ -18,7 +18,6 @@ function neighbour(from: number, step: 1 | -1, root: number, scale: ScaleId): nu
   return m;
 }
 
-/** Perdeyi gam notalarına doğru büker ama zıplatmaz: komşu iki nota arasında hep kesintisiz kayar. */
 export function snapPitch(midi: number, root: number, scale: ScaleId, strength: number): number {
   if (strength <= 0) return midi;
   const low = neighbour(Math.floor(midi), -1, root, scale);
@@ -29,7 +28,6 @@ export function snapPitch(midi: number, root: number, scale: ScaleId, strength: 
   return low + ((high - low) * a) / (a + (1 - t) ** k);
 }
 
-/** Gamın içinden üçlü ve beşli: gamda `degrees` basamak yukarıdaki nota. */
 export function above(midi: number, degrees: number, root: number, scale: ScaleId): number {
   let m = Math.round(midi);
   for (let left = degrees; left > 0; ) if (inScale(++m, root, scale)) left--;

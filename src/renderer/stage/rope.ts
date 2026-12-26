@@ -4,7 +4,6 @@ const MAIN = 26; const BRANCH = 9; const FORKS = [16, 20, 25];
 const STEP = 1 / 120;
 interface Strand { from: number; start: number; count: number }
 
-/** Enerji Kırbacı'nın gövdesi: Verlet ip. Gövde ele bağlıdır, üç çatal gövdeye. Birim sahne yüksekliğidir. */
 export class Rope {
   readonly count = MAIN + BRANCH * FORKS.length;
   readonly pos = new Float32Array(this.count * 2);
@@ -21,7 +20,6 @@ export class Rope {
     this.rest = 0;
   }
 
-  /** Şaklatma: hız uca doğru artar. */
   crack(dir: V2, speed: number): void {
     for (const s of this.strands) for (let i = 0; i < s.count; i++) {
       const k = s.from < 0 ? i / (MAIN - 1) : 1; const n = (s.start + i) * 2;
@@ -32,7 +30,7 @@ export class Rope {
 
   update(dt: number, root: V2, aim: V2, length: number, unrest: number): void {
     this.length = length;
-    this.rest += Math.min(1, dt) * 60; // Kalan süre tam adımlara bölünür; kare hızı fiziği değiştirmez.
+    this.rest += Math.min(1, dt) * 60;
     const steps = Math.min(8, Math.floor(this.rest / 0.5));
     this.rest = Math.min(0.5, this.rest - steps * 0.5);
     const from: V2 = [...this.root];
@@ -48,7 +46,6 @@ export class Rope {
       const n = (s.start + i) * 2;
       const k = s.from < 0 ? i / (MAIN - 1) : 1;
       const vx = Math.max(-0.05, Math.min(0.05, (pos[n]! - old[n]!) * 0.988)); const vy = Math.max(-0.05, Math.min(0.05, (pos[n + 1]! - old[n + 1]!) * 0.988));
-      // Köke yakın kısım parmakların yönünü tutar, uç serbesttir; hava akımı ipi hiç durgun bırakmaz.
       const stiff = 9 * Math.max(0, 1 - k * 1.7);
       const p = this.time * 1.7 + s.start * 1.3;
       const ax = aim[0] * stiff + unrest * (Math.sin(p + k * 7) + 0.6 * Math.sin(p * 2.3 - k * 13));
@@ -65,7 +62,6 @@ export class Rope {
         if (i === 0) { pos[n] = px; pos[n + 1] = py; continue; }
         const dx = pos[n]! - px; const dy = pos[n + 1]! - py;
         const d = Math.hypot(dx, dy);
-        // İp uzamaz ama gevşeyebilir.
         if (d > l) {
           const e = (d - l) / d; const w = i === 1 ? 1 : 0.5;
           pos[n]! -= dx * e * w; pos[n + 1]! -= dy * e * w;
